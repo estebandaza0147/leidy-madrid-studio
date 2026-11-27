@@ -324,7 +324,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.1.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.2.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -415,6 +415,7 @@ function defaultData(){
       whatsappPhone:"573003110755",
       monthlyGoal:0,
       updateUrl:"",   /* enlace de GitHub Pages o raw (para actualizaciones) */
+      syncUrl:"",     /* enlace del Apps Script (Google Sheets + Calendar) */
       lapseDays:30,   /* días sin venir para marcar "no vuelve" */
       waTemplates: Object.assign({}, WA_TEMPLATES)
     }
@@ -430,7 +431,7 @@ function load(){
   if(!DB.settings) DB.settings = defaultData().settings;
   if(!DB.settings.waTemplates) DB.settings.waTemplates = Object.assign({},WA_TEMPLATES);
   const sd=defaultData().settings;
-  ["monthlyGoal","updateUrl","lapseDays"].forEach(k=>{ if(DB.settings[k]===undefined) DB.settings[k]=sd[k]; });
+  ["monthlyGoal","updateUrl","syncUrl","lapseDays"].forEach(k=>{ if(DB.settings[k]===undefined) DB.settings[k]=sd[k]; });
   if(!DB.gastos) DB.gastos=[];
   save();
 }
@@ -487,6 +488,7 @@ function enterApp(){
   document.getElementById('app').style.display="flex";
   updateUserbar(); setView('inicio');
   setTimeout(()=>checkUpdate(true), 1500); // chequeo silencioso de actualización
+  setTimeout(()=>{ autoBackup(false); if(syncConfigured()) syncPending(false); }, 2000);
 }
 function updateUserbar(){
   document.getElementById('ubAvatar').innerHTML = avatarHTML(CURRENT);
@@ -591,11 +593,13 @@ function renderInicio(m){
     </div>
 
     <div style="text-align:center;margin-top:28px;color:var(--muted);font-size:12.5px">
+      <div id="syncStatus" style="margin-bottom:6px"></div>
       ${esc(DB.settings.businessName)} · versión ${APP_VERSION}
       <button class="mini-link" id="updCheck" style="margin-left:8px">⟳ Buscar actualizaciones</button>
     </div>
   </div>`;
   document.getElementById('updCheck').onclick=()=>{ toast("Buscando actualizaciones…"); checkUpdate(false); };
+  updateSyncBadge();
   document.getElementById('openReservar').onclick=()=>openReservar();
   document.getElementById('goCierre').onclick=()=>openCierre();
   const sg=document.getElementById('setGoal'); if(sg) sg.onclick=()=>{ settingsUnlocked=true; settingsTab='negocio'; setView('ajustes'); };
@@ -664,15 +668,17 @@ function mountServiceForm(host){
     if(!servicio){ toast("Elige un servicio","err"); return; }
     if(!worker){ toast("Indica quién realiza el servicio","err"); return; }
     const v=+valor.value||0, a=+abono.value||0;
-    DB.serviceLog.push({
+    const rec={
       id:uid(), date:host.querySelector('#f_date').value||todayISO(),
       cedula:host.querySelector('#f_cedula').value.trim(), cliente,
       celular:host.querySelector('#f_cel').value.trim(), servicio,
       tipo:host.querySelector('#f_tipo').value, valor:v, abono:a,
       aCobrar:Math.max(0,v-a), quienRealiza:worker,
-      createdBy:CURRENT.name, ts:Date.now()
-    });
+      createdBy:CURRENT.name, ts:Date.now(), synced:false
+    };
+    DB.serviceLog.push(rec);
     save(); toast("Servicio guardado ✓","ok");
+    pushService(rec);
     mountServiceForm(host); renderTodayTable(); refreshKpis();
   };
 }
@@ -752,8 +758,9 @@ function openReservar(preFecha){
       if(!worker.value){ toast("Elige la trabajadora","err"); return; }
       const ap={ id:uid(), nombre, telefono:q('#r_tel').value.trim(), fecha:q('#r_fecha').value,
         hora:q('#r_hora').value, servicio:svc.value, trabajadora:worker.value, valor:+valor.value||priceOf(svc.value),
-        abono, abonoValor:abono?(+abVal.value||0):0, estado:"agendada", createdBy:CURRENT.name, ts:Date.now() };
+        abono, abonoValor:abono?(+abVal.value||0):0, estado:"agendada", createdBy:CURRENT.name, ts:Date.now(), synced:false };
       DB.appointments.push(ap); save(); closeModal(); toast("Cita agendada ✓","ok");
+      pushAppointment(ap);
       if(VIEW==='agenda') renderAgenda(document.getElementById('main'));
       if(VIEW==='inicio') refreshKpis();
     };
@@ -909,6 +916,8 @@ function openCierre(dateISO){
   ],()=>{
     q('#cierre_close').onclick=closeModal;
     q('#cierre_csv').onclick=()=>exportDayCSV(date);
+    autoBackup(false);           // respaldo local al cerrar el día
+    if(syncConfigured()) syncPending(false);  // y sincroniza pendientes
   },"wide");
 }
 
@@ -962,7 +971,7 @@ function renderAjustes(m){
     return;
   }
   settingsUnlocked=true;
-  const tabs=[["usuarios","👥 Usuarios"],["servicios","💅 Servicios y precios"],["trabajadoras","👩‍🎨 Trabajadoras"],["gastos","💸 Gastos"],["whatsapp","📲 WhatsApp"],["negocio","🏷️ Negocio"],["backup","💾 Copia de seguridad"]];
+  const tabs=[["usuarios","👥 Usuarios"],["servicios","💅 Servicios y precios"],["trabajadoras","👩‍🎨 Trabajadoras"],["gastos","💸 Gastos"],["whatsapp","📲 WhatsApp"],["nube","☁️ Nube y respaldo"],["negocio","🏷️ Negocio"],["backup","💾 Copia de seguridad"]];
   m.innerHTML=`<div class="view">
     <div class="eyebrow">Administración</div>
     <h1 class="page-title">Ajustes</h1>
@@ -979,8 +988,36 @@ function renderSettingsPanel(p){
   if(settingsTab==='trabajadoras') return settingsTrabajadoras(p);
   if(settingsTab==='gastos') return settingsGastos(p);
   if(settingsTab==='whatsapp') return settingsWhatsapp(p);
+  if(settingsTab==='nube') return settingsNube(p);
   if(settingsTab==='negocio') return settingsNegocio(p);
   if(settingsTab==='backup') return settingsBackup(p);
+}
+function settingsNube(p){
+  const s=DB.settings; const pend=pendingCount();
+  p.innerHTML=`<h2 style="font-size:19px">☁️ Conexión con Google</h2>
+  <p class="page-sub">Pega el enlace de tu Apps Script (Google Sheets + Calendar). Guía: archivo <strong>CONEXION-GOOGLE.txt</strong>. Todo funciona sin internet; esto solo sube una copia a la nube cuando hay conexión.</p>
+  <div class="field col-2"><label class="lab">Enlace del Apps Script (termina en /exec)</label><input id="n_sync" value="${esc(s.syncUrl||'')}" placeholder="https://script.google.com/macros/s/..../exec"></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+    <button class="btn btn-rose btn-sm" id="n_save">💾 Guardar enlace</button>
+    <button class="btn btn-ghost btn-sm" id="n_test">🔌 Probar conexión</button>
+    <button class="btn btn-gold btn-sm" id="n_sync_now">☁️ Sincronizar ahora ${pend?`(${pend})`:''}</button>
+  </div>
+  <p class="page-sub" style="margin-top:10px">${syncConfigured()?(pend?`Hay <strong>${pend}</strong> registro(s) por subir.`:'Todo está sincronizado. ✓'):'Aún no has conectado Google.'}</p>
+  <div class="hr"></div>
+  <h2 style="font-size:19px">💾 Respaldo local automático</h2>
+  <p class="page-sub">Elige una carpeta del computador (ideal: una que ya sincronice con Google Drive o OneDrive). El programa guardará ahí un archivo del día automáticamente. ${fsSupported()?'':'<strong style="color:var(--danger)">Tu navegador no lo soporta — usa Chrome.</strong>'}</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <button class="btn btn-rose btn-sm" id="n_folder" ${fsSupported()?'':'disabled'}>📁 Elegir carpeta de respaldo</button>
+    <button class="btn btn-ghost btn-sm" id="n_backup_now">⬇️ Hacer respaldo ahora</button>
+    <button class="btn btn-ghost btn-sm" id="n_folder_check">🔎 Ver carpeta</button>
+  </div>
+  <p class="page-sub" style="margin-top:10px">Último respaldo local: <strong>${lastBackupText()}</strong></p>`;
+  p.querySelector('#n_save').onclick=()=>{ s.syncUrl=p.querySelector('#n_sync').value.trim(); save(); toast("Enlace guardado","ok"); renderSettingsPanel(p); };
+  p.querySelector('#n_test').onclick=()=>{ s.syncUrl=p.querySelector('#n_sync').value.trim(); save(); testSync(); };
+  p.querySelector('#n_sync_now').onclick=()=>syncPending(true);
+  p.querySelector('#n_folder').onclick=()=>chooseBackupFolder();
+  p.querySelector('#n_backup_now').onclick=()=>autoBackup(true).then(ok=>{ if(!ok) toast("Primero elige una carpeta de respaldo","err"); else renderSettingsPanel(p); });
+  p.querySelector('#n_folder_check').onclick=async()=>{ const h=await idbGet("backupDir"); toast(h?("Carpeta configurada: "+(h.name||"✓")):"No has elegido carpeta todavía", h?"ok":"err"); };
 }
 function settingsUsuarios(p){
   p.innerHTML=`<div class="row-between"><h2 style="font-size:19px">Usuarios del programa</h2><button class="btn btn-rose btn-sm" id="addUser">＋ Nuevo usuario</button></div>
@@ -1362,6 +1399,89 @@ function installUpdate(){
     }).catch(()=>toast("No se pudo descargar la actualización","err"));
   }
 }
+
+/* ============================ SINCRONIZACIÓN CON GOOGLE ============================ */
+/* Estrategia offline-first: todo se guarda SIEMPRE en el equipo. Cuando hay
+   internet y está configurado el enlace del Apps Script, se envía a Google
+   (Sheets + Calendar). Se usa POST "no-cors" (envío) y JSONP (prueba). */
+function syncConfigured(){ return !!(DB.settings && DB.settings.syncUrl); }
+function syncEnabled(){ return syncConfigured() && navigator.onLine; }
+function gasPost(payload){
+  return fetch(DB.settings.syncUrl,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload)});
+}
+function svcPayload(r){ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
+  return {action:"service",record:Object.assign({},r,{valorCorresp:Math.round((r.valor||0)*part)})}; }
+function apPayload(a){ return {action:"appointment",record:Object.assign({},a,{color:appointmentColor(a)})}; }
+function pushService(r){ if(!syncEnabled())return; gasPost(svcPayload(r)).then(()=>{ r.synced=true; save(); updateSyncBadge(); }).catch(()=>{}); }
+function pushAppointment(a){ if(!syncEnabled())return; gasPost(apPayload(a)).then(()=>{ a.synced=true; save(); updateSyncBadge(); }).catch(()=>{}); }
+function pendingCount(){ return DB.serviceLog.filter(r=>!r.synced).length + DB.appointments.filter(a=>!a.synced).length; }
+function syncPending(manual){
+  if(!syncConfigured()){ if(manual) toast("Primero configura el enlace de Google en Ajustes","err"); return; }
+  if(!navigator.onLine){ if(manual) toast("Sin internet. Se sincronizará cuando vuelva.","err"); return; }
+  const pend=[];
+  DB.serviceLog.filter(r=>!r.synced).forEach(r=>pend.push(svcPayload(r)));
+  DB.appointments.filter(a=>!a.synced).forEach(a=>pend.push(apPayload(a)));
+  if(!pend.length){ if(manual) toast("Todo está sincronizado ✓","ok"); return; }
+  gasPost({action:"batch",records:pend}).then(()=>{
+    DB.serviceLog.forEach(r=>r.synced=true); DB.appointments.forEach(a=>a.synced=true); save(); updateSyncBadge();
+    if(manual) toast("Sincronizado con Google ✓ ("+pend.length+")","ok");
+  }).catch(()=>{ if(manual) toast("No se pudo sincronizar","err"); });
+}
+function testSync(){
+  const url=DB.settings.syncUrl; if(!url){ toast("Pega el enlace del Apps Script primero","err"); return; }
+  toast("Probando conexión…");
+  const cb="lmcb_"+Date.now(); let done=false;
+  const s=document.createElement("script");
+  const timer=setTimeout(()=>{ if(!done){ cleanup(); toast("No respondió. Revisa el enlace o la implementación.","err"); } },9000);
+  function cleanup(){ done=true; clearTimeout(timer); try{delete window[cb];}catch(e){} s.remove(); }
+  window[cb]=res=>{ cleanup(); (res&&res.ok)?toast("¡Conexión con Google OK! ✓","ok"):toast("Respondió con error","err"); };
+  s.onerror=()=>{ if(!done){ cleanup(); toast("No se pudo conectar al enlace","err"); } };
+  s.src=url+(url.includes("?")?"&":"?")+"action=ping&callback="+cb;
+  document.body.appendChild(s);
+}
+function updateSyncBadge(){
+  const el=document.getElementById('syncStatus'); if(!el) return;
+  if(!syncConfigured()){ el.innerHTML=""; return; }
+  const p=pendingCount();
+  el.innerHTML = p>0
+    ? `<button class="mini-link" id="syncNow" style="color:var(--warn)">☁️ ${p} sin sincronizar · Sincronizar ahora</button>`
+    : `<span style="color:var(--ok)">☁️ Todo sincronizado con Google</span>`;
+  const b=el.querySelector('#syncNow'); if(b) b.onclick=()=>syncPending(true);
+}
+window.addEventListener('online', ()=>{ if(syncConfigured()){ syncPending(false); updateSyncBadge(); } });
+
+/* ============================ RESPALDO LOCAL AUTOMÁTICO ============================ */
+/* Usa la API de Acceso a Archivos (Chrome/Edge). Guarda la carpeta elegida en
+   IndexedDB para no volver a preguntar, y escribe un .json del día. */
+function idbOpen(){ return new Promise((res,rej)=>{ const r=indexedDB.open("lms-fs",1);
+  r.onupgradeneeded=()=>{ try{r.result.createObjectStore("kv");}catch(e){} }; r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function idbGet(k){ try{ const db=await idbOpen(); return await new Promise((res,rej)=>{ const t=db.transaction("kv").objectStore("kv").get(k); t.onsuccess=()=>res(t.result); t.onerror=()=>rej(t.error); }); }catch(e){ return null; } }
+async function idbSet(k,v){ try{ const db=await idbOpen(); return await new Promise((res,rej)=>{ const t=db.transaction("kv","readwrite").objectStore("kv").put(v,k); t.onsuccess=()=>res(); t.onerror=()=>rej(t.error); }); }catch(e){} }
+function fsSupported(){ return !!window.showDirectoryPicker; }
+async function chooseBackupFolder(){
+  if(!fsSupported()){ toast("Tu navegador no soporta carpeta automática. Abre el programa en Chrome.","err"); return; }
+  try{ const h=await window.showDirectoryPicker({mode:"readwrite"}); await idbSet("backupDir",h); toast("Carpeta de respaldo elegida ✓","ok"); await autoBackup(true); if(VIEW==='ajustes') renderAjustes(document.getElementById('main')); }
+  catch(e){ /* cancelado */ }
+}
+async function getBackupDir(){
+  try{ const h=await idbGet("backupDir"); if(!h) return null;
+    const p=await h.queryPermission({mode:"readwrite"}); if(p==="granted") return h;
+    const r=await h.requestPermission({mode:"readwrite"}); return r==="granted"?h:null;
+  }catch(e){ return null; }
+}
+async function autoBackup(force){
+  const h=await getBackupDir(); if(!h) return false;
+  try{
+    const name="LMStudio-"+todayISO()+".json";
+    const fh=await h.getFileHandle(name,{create:true});
+    const w=await fh.createWritable(); await w.write(JSON.stringify(DB,null,2)); await w.close();
+    try{ localStorage.setItem("LMS_lastBackup", new Date().toISOString()); }catch(e){}
+    if(force) toast("Respaldo guardado en la carpeta ✓","ok");
+    return true;
+  }catch(e){ if(force) toast("No se pudo escribir el respaldo","err"); return false; }
+}
+async function forgetBackupFolder(){ await idbSet("backupDir",null); toast("Carpeta olvidada"); if(VIEW==='ajustes') renderAjustes(document.getElementById('main')); }
+function lastBackupText(){ try{ const t=localStorage.getItem("LMS_lastBackup"); return t?new Date(t).toLocaleString("es-CO"):"nunca"; }catch(e){ return "nunca"; } }
 
 /* ============================ INIT ============================ */
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){

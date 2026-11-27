@@ -1,71 +1,95 @@
 ╔══════════════════════════════════════════════════════════════╗
      CONECTAR CON GOOGLE SHEETS Y GOOGLE CALENDAR
-     Leidy Madrid Studio
+     + RESPALDO LOCAL AUTOMÁTICO · Leidy Madrid Studio
 ╚══════════════════════════════════════════════════════════════╝
 
-El programa HOY funciona 100% offline y guarda todo en tu
-computador. Eso es rápido, privado y no depende de internet.
-
-Si además quieres que las citas y los servicios se envíen
-automáticamente a tu Google Sheets y a tu Google Calendar
-en la nube, hay dos caminos. Léelos y dime cuál prefieres.
-
-
-────────────────────────────────────────────────────────────
-  CAMINO 1 ·  YA FUNCIONA, SIN CONFIGURAR NADA  (recomendado
-  para empezar)
-────────────────────────────────────────────────────────────
-• En cada cita hay un botón "Agregar a Google Calendar".
-  Al tocarlo se abre tu Google Calendar con la cita ya lista
-  (nombre, servicio, hora, teléfono y abono). Solo confirmas.
-
-• En Ajustes → Copia de seguridad puedes exportar los
-  servicios a un archivo CSV que abres o subes a Google Sheets
-  cuando quieras.
-
-👉 Ventaja: cero configuración. Empiezas hoy mismo.
-   Limitación: el color de la cita y el guardado son manuales.
+CÓMO FUNCIONA
+  El programa guarda SIEMPRE primero en el equipo (funciona sin
+  internet). Cuando hay conexión y está configurado, además:
+    • Escribe cada servicio en la hoja del mes de tu Google Sheet.
+    • Crea cada cita en Google Calendar con su color:
+          Azul (Peacock) = sin abono
+          Flamingo       = Leidy M
+          Uva (Grape)    = Valentina
+  Todo corre bajo la cuenta de Google de Leidy. Las asistentes
+  NO tienen que iniciar sesión con Google.
 
 
-────────────────────────────────────────────────────────────
-  CAMINO 2 ·  SINCRONIZACIÓN AUTOMÁTICA  (lo hago yo por ti)
-────────────────────────────────────────────────────────────
-Conectamos el programa a TU Google Sheets y TU Calendar para
-que, al guardar un servicio o una cita, se escriban solos en
-la nube — y la cita se cree en el calendario YA con su color:
+════════════════════════════════════════════════════════════════
+  PARTE 1 · CONECTAR GOOGLE (una sola vez)
+════════════════════════════════════════════════════════════════
 
-      Azul (Peacock)  →  sin abono
-      Flamingo        →  Leidy M
-      Uva (Grape)     →  Valentina
+PASO 1 · Subir el Excel a Google Sheets
+  1. Inicia sesión en Google con la cuenta de LEIDY.
+  2. Entra a drive.google.com → Nuevo → Subir archivo →
+     sube "LMSTUDIO 2026.xlsx".
+  3. Haz clic derecho en el archivo → Abrir con → Hojas de cálculo
+     de Google. (Se crea una versión Google Sheets).
 
-Cómo funciona (te lo dejo armado, tú solo pegas y autorizas):
+PASO 2 · Pegar el conector
+  4. En esa hoja de Google: menú Extensiones → Apps Script.
+  5. Borra lo que haya y pega TODO el contenido del archivo:
+        google-apps-script/Code.gs
+  6. Guarda (ícono de disquete o Ctrl+S).
 
-  1) Subes tu Excel "LMSTUDIO 2026.xlsx" a Google Drive y lo
-     abres como Google Sheets.
-  2) En el menú:  Extensiones → Apps Script.
-  3) Pegas un pequeño código que yo te entrego y lo "Implementas
-     como aplicación web" (un clic). Google te da un enlace.
-  4) Pegas ese enlace en el programa (te agrego la casilla en
-     Ajustes). Listo: todo se sincroniza solo.
+PASO 3 · Publicar como aplicación web
+  7. Arriba a la derecha: botón "Implementar" → "Nueva implementación".
+  8. Engranaje ⚙ → elige tipo "Aplicación web".
+  9. Configura:
+        - Descripción: Leidy Madrid Studio
+        - Ejecutar como: "Yo" (tu cuenta de Leidy)
+        - Quién tiene acceso: "Cualquier persona"
+  10. Clic en "Implementar".
+  11. Te pedirá AUTORIZAR permisos (Sheets y Calendar): acepta.
+      (Si sale "Google no verificó la app": Configuración avanzada
+       → "Ir a (nombre) (no seguro)" → Permitir. Es tu propia app,
+       es seguro.)
+  12. Copia la "URL de la aplicación web" (termina en /exec).
 
-Esto NO necesita tarjetas, ni pagos, ni programas raros.
-Es gratis con tu cuenta de Google.
+PASO 4 · Pegar el enlace en el programa
+  13. Abre el programa → Ajustes (contraseña) → "☁️ Nube y respaldo".
+  14. Pega la URL en "Enlace del Apps Script" → "Guardar enlace".
+  15. Clic en "🔌 Probar conexión". Debe decir "¡Conexión OK!".
+  ¡Listo! Desde ahora cada servicio y cada cita se suben solos.
 
-👉 Para armártelo necesito que me pases:
-     • El enlace de tu Google Sheets (una vez subido a Drive).
-     • El correo de Google donde está tu Calendar.
-     • Confirmar si quieres que cada cita cree evento con color.
-
-   Con eso te genero el código exacto y las instrucciones con
-   fotos, paso a paso.
+  NOTA: cada vez que publiques una ACTUALIZACIÓN del Code.gs, en
+  Apps Script usa "Implementar → Gestionar implementaciones →
+  editar (lápiz) → Versión: Nueva → Implementar" para no cambiar
+  la URL.
 
 
-────────────────────────────────────────────────────────────
-  ¿CUÁL ELEGIR?
-────────────────────────────────────────────────────────────
-• Quieres usarlo YA, sencillo:            → Camino 1
-• Quieres que todo quede en la nube,
-  compartido y automático:                → Camino 2 (dímelo y
-                                              lo preparo)
+════════════════════════════════════════════════════════════════
+  PARTE 2 · RESPALDO LOCAL AUTOMÁTICO (una sola vez)
+════════════════════════════════════════════════════════════════
+  En Ajustes → "☁️ Nube y respaldo" → "📁 Elegir carpeta de
+  respaldo". Elige una carpeta del computador.
 
-Cualquier duda, escríbeme y seguimos. 💅
+  💡 CONSEJO: elige una carpeta que YA sincronice con Google Drive
+     o OneDrive. Así tienes triple respaldo: equipo + nube de
+     Google Sheets + carpeta en la nube. Imposible perder datos.
+
+  El programa guardará ahí un archivo "LMStudio-AAAA-MM-DD.json"
+  automáticamente al abrir y en cada Cierre de día.
+  (Requiere Google Chrome.)
+
+
+════════════════════════════════════════════════════════════════
+  PREGUNTAS FRECUENTES
+════════════════════════════════════════════════════════════════
+• ¿Y si no hay internet?
+    Todo sigue funcionando. Al volver la conexión, el programa
+    sube solo lo pendiente (verás "☁️ X sin sincronizar").
+
+• ¿Se duplican los datos si sincronizo dos veces?
+    No. Cada servicio lleva un id y el conector evita duplicados.
+
+• ¿Las citas con qué color salen?
+    Sin abono = Azul · Leidy = Flamingo · Valentina = Uva.
+
+• Si un mes tiene MUCHÍSIMos servicios (más de ~540 filas), las
+  sumas automáticas de tu Excel original podrían no alcanzar las
+  filas nuevas. En ese caso, en el Sheet amplía el rango de esas
+  fórmulas (p. ej. $I$7:$I$552 → $I$7:$I$2000). Las estadísticas
+  DENTRO del programa no tienen ese límite.
+
+Cualquier duda, me escribes. 💅

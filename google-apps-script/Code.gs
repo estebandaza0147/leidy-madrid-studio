@@ -1,0 +1,120 @@
+/*************************************************************************
+ *  LEIDY MADRID STUDIO — Conector para Google Sheets + Google Calendar
+ *  Pega TODO este código en: Google Sheet → Extensiones → Apps Script.
+ *  Luego: Implementar → Nueva implementación → "Aplicación web".
+ *  Guía completa en CONEXION-GOOGLE.txt
+ *************************************************************************/
+
+var MESES = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO',
+             'JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+
+/* ---- Entrada de datos (envíos desde el programa) ---- */
+function doPost(e){
+  var cb = e && e.parameter && e.parameter.callback;
+  try{
+    var data = JSON.parse(e.postData.contents);
+    var res;
+    if(data.action === 'service')          res = guardarServicio(data.record);
+    else if(data.action === 'appointment') res = crearCita(data.record);
+    else if(data.action === 'batch')       res = guardarLote(data.records);
+    else                                   res = {ok:false, error:'accion desconocida'};
+    return responder(res, cb);
+  }catch(err){
+    return responder({ok:false, error:String(err)}, cb);
+  }
+}
+
+/* ---- Prueba de conexión (JSONP) ---- */
+function doGet(e){
+  var cb = e && e.parameter && e.parameter.callback;
+  return responder({ok:true, service:'Leidy Madrid Studio', version:'1.0', time:new Date().toISOString(), pong:true}, cb);
+}
+
+function responder(obj, cb){
+  var json = JSON.stringify(obj);
+  if(cb) return ContentService.createTextOutput(cb + '(' + json + ')')
+                              .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ---- Hoja del mes según la fecha (YYYY-MM-DD) ---- */
+function hojaDelMes(fechaISO){
+  var d = new Date(fechaISO + 'T00:00:00');
+  var nombre = MESES[d.getMonth()];
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(nombre);
+  if(!sh){ sh = ss.insertSheet(nombre); encabezado(sh); }
+  return sh;
+}
+
+/* Crea los encabezados si la hoja es nueva (coincide con tu formato) */
+function encabezado(sh){
+  sh.getRange('C6').setValue('PAGOS CLIENTE');
+  var h = ['FECHA','CEDULA','CLIENTE','CELULAR','SERVICIO','TIPO TRANSFERENCIA',
+           'VALOR X SERVICIO','VALOR ABONO','VALOR A COBRAR A CLIENTE',
+           'QUIEN REALIZA EL SERVICIO','VALOR CORRESPONDIENTE  (50%)'];
+  sh.getRange(7,3,1,h.length).setValues([h]);
+}
+
+/* Primera fila libre dentro de la tabla (mira la columna E = CLIENTE) */
+function filaLibre(sh){
+  var max = sh.getMaxRows();
+  if(max < 8) return 8;
+  var col = sh.getRange(8,5,max-7,1).getValues(); // E8:E(max)
+  var ultima = 7;
+  for(var i=0;i<col.length;i++){ if(col[i][0] !== '' && col[i][0] !== null) ultima = 8+i; }
+  return ultima + 1;
+}
+
+/* Evita duplicados: guardamos el id en la columna A de esa hoja */
+function yaExiste(sh, id){
+  var max = sh.getMaxRows();
+  if(max < 8) return false;
+  var col = sh.getRange(8,1,max-7,1).getValues(); // A8:A(max)
+  for(var i=0;i<col.length;i++){ if(col[i][0] === id) return true; }
+  return false;
+}
+
+function guardarServicio(r){
+  var sh = hojaDelMes(r.date);
+  if(yaExiste(sh, r.id)) return {ok:true, dup:true};
+  var fila = filaLibre(sh);
+  sh.getRange(fila,1).setValue(r.id);                 // A = id (control interno)
+  sh.getRange(fila,3,1,11).setValues([[
+    r.date, r.cedula||'', r.cliente||'', r.celular||'', r.servicio||'',
+    r.tipo||'', Number(r.valor)||0, Number(r.abono)||0, Number(r.aCobrar)||0,
+    r.quienRealiza||'', Number(r.valorCorresp)||0
+  ]]);
+  return {ok:true, fila:fila};
+}
+
+/* Crea el evento en Google Calendar con su color:
+   7 = Peacock (azul, sin abono) · 4 = Flamingo (Leidy) · 3 = Grape (Valentina) */
+function crearCita(a){
+  var cal = CalendarApp.getDefaultCalendar();
+  var ini = new Date(a.fecha + 'T' + (a.hora || '09:00') + ':00');
+  var fin = new Date(ini.getTime() + 60*60*1000); // 1 hora
+  var titulo = (a.nombre||'Cita') + ' — ' + (a.servicio||'');
+  var desc = 'Tel: ' + (a.telefono||'') +
+             '\nTrabajadora: ' + (a.trabajadora||'') +
+             '\nAbono: ' + (a.abono ? a.abonoValor : 'NO HA ABONADO') +
+             '\nAgendado en Leidy Madrid Studio';
+  var ev = cal.createEvent(titulo, ini, fin, {description: desc});
+  var color = (a.color === 'flamingo') ? '4'
+            : (a.color === 'grape')    ? '3'
+            : '7'; // peacock / sin abono
+  ev.setColor(color);
+  return {ok:true, eventId: ev.getId()};
+}
+
+function guardarLote(items){
+  var n = 0;
+  (items||[]).forEach(function(it){
+    try{
+      if(it.action === 'service')          guardarServicio(it.record);
+      else if(it.action === 'appointment') crearCita(it.record);
+      n++;
+    }catch(err){}
+  });
+  return {ok:true, procesados:n};
+}

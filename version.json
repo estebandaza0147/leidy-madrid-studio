@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "date": "2026-11-27",
-  "notes": "Historial de clientas, recordatorios por WhatsApp, meta del mes, comisiones y clientas que no vuelven."
+  "notes": "Conexión con Google Sheets y Calendar (Apps Script) y respaldo local automático a una carpeta."
 }
