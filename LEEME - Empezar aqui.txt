@@ -1,0 +1,49 @@
+╔══════════════════════════════════════════════════════════════╗
+          LEIDY MADRID STUDIO · Sistema de gestión
+╚══════════════════════════════════════════════════════════════╝
+
+👉 CÓMO ABRIR EL PROGRAMA
+   Haz doble clic en:   "Abrir Leidy Madrid Studio.bat"
+   (o directamente en   index.html)
+   Se abre en tu navegador. NO necesita internet.
+
+   Si lo usas desde el enlace de GitHub (internet), ábrelo en
+   Chrome y usa el menú (⋮) → "Instalar aplicación" para tener
+   el ícono en el escritorio y recibir actualizaciones con un clic.
+
+
+🔑 CONTRASEÑAS DE PRUEBA (cámbialas en Ajustes)
+   • Leidy Madrid (Admin) ....... 1234
+   • Valentina (Staff) .......... 1111
+   • Contraseña de AJUSTES ...... 2026
+
+
+✨ QUÉ PUEDES HACER
+   • Registrar los servicios del día (cliente, servicio, pago, abono...)
+   • Reservar citas con fecha, hora, servicio y abono
+   • Ver el calendario con colores:
+        Azul = sin abono · Flamingo = Leidy M · Uva = Valentina
+   • Hacer el CIERRE DE DÍA (ingresos, efectivo/transferencia,
+        cuánto le corresponde a cada trabajadora)
+   • Ver estadísticas del negocio
+   • AJUSTES (con contraseña): usuarios, precios, trabajadoras,
+        gastos, mensajes de WhatsApp y copias de seguridad
+
+
+💾 TUS DATOS
+   Se guardan en este computador, en este navegador.
+   ¡Haz copias! En Ajustes → Copia de seguridad → "Descargar copia".
+   Úsala para no perder nada o para pasar los datos a otro equipo.
+
+
+📌 CONSEJO: fija el programa a la barra de tareas
+   1. Abre el programa.
+   2. Clic derecho en el ícono del navegador (abajo) → "Anclar".
+   Así lo abres con un solo clic, como cualquier app.
+
+
+🌐 ¿CONECTARLO A GOOGLE SHEETS Y GOOGLE CALENDAR?
+   Lee el archivo:  "CONEXION-GOOGLE.txt"
+
+
+Hecho con cariño para Leidy Madrid Studio 💅

@@ -1,0 +1,101 @@
+╔══════════════════════════════════════════════════════════════╗
+   CÓMO SUBIR EL PROYECTO A GITHUB Y ENVIAR ACTUALIZACIONES
+   (guía para ti, el que programa las mejoras)
+╚══════════════════════════════════════════════════════════════╝
+
+IDEA GENERAL
+  • El programa vive en línea con GitHub Pages (gratis).
+  • Tu novia lo abre desde un enlace (y lo "instala" como app).
+  • Tú programas mejoras en tu PC → "git push".
+  • GitHub Pages publica solo (≈1 minuto).
+  • Ella ve el aviso "✨ Hay una actualización" en el dashboard
+    y presiona "Instalar ahora". Sus datos NO se pierden
+    (quedan guardados en su navegador).
+
+
+────────────────────────────────────────────────────────────
+PASO 1 · CREAR EL REPOSITORIO (una sola vez)
+────────────────────────────────────────────────────────────
+  1. Crea una cuenta en github.com (si no tienes).
+  2. Crea un repositorio nuevo, por ejemplo:  leidy-madrid-studio
+     - Público (GitHub Pages gratis necesita repo público).
+     - Sin README (ya tenemos uno).
+
+  3. En esta carpeta (C:\LeidyMadrid) abre una terminal y ejecuta:
+
+       git init
+       git add .
+       git commit -m "Primera version del programa"
+       git branch -M main
+       git remote add origin https://github.com/USUARIO/leidy-madrid-studio.git
+       git push -u origin main
+
+     (cambia USUARIO por tu usuario de GitHub)
+
+  ⚠️ IMPORTANTE: el archivo .gitignore ya evita subir
+     "LMSTUDIO 2026.xlsx" y las copias de seguridad. NO quites esa
+     protección: ahí hay datos reales de clientas.
+
+
+────────────────────────────────────────────────────────────
+PASO 2 · ACTIVAR GITHUB PAGES (una sola vez)
+────────────────────────────────────────────────────────────
+  1. En el repo:  Settings → Pages.
+  2. "Build and deployment" → Source: "Deploy from a branch".
+  3. Branch: main  /  carpeta: /root  → Save.
+  4. Espera ≈1 min. Te dará un enlace como:
+         https://USUARIO.github.io/leidy-madrid-studio/
+
+  5. Pásale ESE enlace a tu novia. Que lo abra en Chrome y:
+       • Lo use desde ahí (así recibe actualizaciones), y/o
+       • Menú de Chrome (⋮) → "Instalar aplicación" → queda
+         como app con ícono, y funciona sin internet.
+
+  (Opcional) En la app → Ajustes → Negocio, pega ese mismo
+  enlace en "Enlace de actualización". Solo es necesario si ella
+  usa el archivo local en vez del enlace.
+
+
+────────────────────────────────────────────────────────────
+PASO 3 · ENVIAR UNA ACTUALIZACIÓN (cada vez que mejoras algo)
+────────────────────────────────────────────────────────────
+  1. Haz tus cambios en  index.html.
+
+  2. Sube el número de versión en DOS lugares (deben coincidir):
+
+     a) En index.html, línea:
+            const APP_VERSION = "1.1.0";
+        cámbiala a "1.1.1" (o la que siga).
+
+     b) En version.json:
+            { "version": "1.1.1",
+              "date": "2026-12-01",
+              "notes": "Describe la mejora aquí" }
+
+     (El texto de "notes" es lo que ella verá en el aviso.)
+
+  3. Guarda y publica:
+
+        git add .
+        git commit -m "v1.1.1 - descripcion corta"
+        git push
+
+  4. En ≈1 min queda publicado. Ella verá el aviso en el
+     dashboard y con un clic en "Instalar ahora" tendrá la
+     nueva versión. Listo. ✅
+
+  Reglas del número de versión (semántico): MAYOR.MENOR.PARCHE
+     1.1.1 → arreglo pequeño
+     1.2.0 → función nueva
+     2.0.0 → cambio grande
+
+
+────────────────────────────────────────────────────────────
+¿Y SI ELLA USA EL ARCHIVO LOCAL (sin el enlace)?
+────────────────────────────────────────────────────────────
+  También funciona: al presionar "Instalar", el programa descarga
+  el nuevo index.html y ella reemplaza el archivo anterior. Pero
+  lo más cómodo es que use el enlace de GitHub Pages: ahí la
+  actualización es un solo clic.
+
+Cualquier duda, me escribes. 💻💅

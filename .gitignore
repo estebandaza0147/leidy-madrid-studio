@@ -1,0 +1,16 @@
+# NUNCA subir datos reales de clientas ni financieros
+LMSTUDIO*.xlsx
+*.xlsx
+*.xls
+LMStudio-backup*.json
+*-backup*.json
+cierre-*.csv
+comisiones-*.csv
+LMStudio-servicios.csv
+
+# temporales / internos
+.DS_Store
+Thumbs.db
+*.tmp
+scratchpad/
+.claude/

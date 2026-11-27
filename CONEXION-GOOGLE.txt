@@ -1,0 +1,71 @@
+╔══════════════════════════════════════════════════════════════╗
+     CONECTAR CON GOOGLE SHEETS Y GOOGLE CALENDAR
+     Leidy Madrid Studio
+╚══════════════════════════════════════════════════════════════╝
+
+El programa HOY funciona 100% offline y guarda todo en tu
+computador. Eso es rápido, privado y no depende de internet.
+
+Si además quieres que las citas y los servicios se envíen
+automáticamente a tu Google Sheets y a tu Google Calendar
+en la nube, hay dos caminos. Léelos y dime cuál prefieres.
+
+
+────────────────────────────────────────────────────────────
+  CAMINO 1 ·  YA FUNCIONA, SIN CONFIGURAR NADA  (recomendado
+  para empezar)
+────────────────────────────────────────────────────────────
+• En cada cita hay un botón "Agregar a Google Calendar".
+  Al tocarlo se abre tu Google Calendar con la cita ya lista
+  (nombre, servicio, hora, teléfono y abono). Solo confirmas.
+
+• En Ajustes → Copia de seguridad puedes exportar los
+  servicios a un archivo CSV que abres o subes a Google Sheets
+  cuando quieras.
+
+👉 Ventaja: cero configuración. Empiezas hoy mismo.
+   Limitación: el color de la cita y el guardado son manuales.
+
+
+────────────────────────────────────────────────────────────
+  CAMINO 2 ·  SINCRONIZACIÓN AUTOMÁTICA  (lo hago yo por ti)
+────────────────────────────────────────────────────────────
+Conectamos el programa a TU Google Sheets y TU Calendar para
+que, al guardar un servicio o una cita, se escriban solos en
+la nube — y la cita se cree en el calendario YA con su color:
+
+      Azul (Peacock)  →  sin abono
+      Flamingo        →  Leidy M
+      Uva (Grape)     →  Valentina
+
+Cómo funciona (te lo dejo armado, tú solo pegas y autorizas):
+
+  1) Subes tu Excel "LMSTUDIO 2026.xlsx" a Google Drive y lo
+     abres como Google Sheets.
+  2) En el menú:  Extensiones → Apps Script.
+  3) Pegas un pequeño código que yo te entrego y lo "Implementas
+     como aplicación web" (un clic). Google te da un enlace.
+  4) Pegas ese enlace en el programa (te agrego la casilla en
+     Ajustes). Listo: todo se sincroniza solo.
+
+Esto NO necesita tarjetas, ni pagos, ni programas raros.
+Es gratis con tu cuenta de Google.
+
+👉 Para armártelo necesito que me pases:
+     • El enlace de tu Google Sheets (una vez subido a Drive).
+     • El correo de Google donde está tu Calendar.
+     • Confirmar si quieres que cada cita cree evento con color.
+
+   Con eso te genero el código exacto y las instrucciones con
+   fotos, paso a paso.
+
+
+────────────────────────────────────────────────────────────
+  ¿CUÁL ELEGIR?
+────────────────────────────────────────────────────────────
+• Quieres usarlo YA, sencillo:            → Camino 1
+• Quieres que todo quede en la nube,
+  compartido y automático:                → Camino 2 (dímelo y
+                                              lo preparo)
+
+Cualquier duda, escríbeme y seguimos. 💅
