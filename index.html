@@ -156,6 +156,10 @@ main{flex:1;padding:clamp(18px,3vw,34px) clamp(16px,4vw,40px) 120px;max-width:12
 
 /* ---------- formularios ---------- */
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.svc-row{display:grid;grid-template-columns:2fr 1.2fr 1.3fr 1fr auto;gap:12px;align-items:end;background:var(--cream);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.svc-row .r_del{background:#fbeaea;color:var(--danger);border-radius:9px;width:36px;height:42px;font-size:14px;align-self:end;flex-shrink:0}
+.svc-row .r_del:hover{background:#f6d7d7}
+@media(max-width:760px){ .svc-row{grid-template-columns:1fr 1fr} .svc-row .r_del{grid-column:1/-1;width:100%} }
 .field{display:flex;flex-direction:column;gap:6px}
 .field.col-2{grid-column:span 2}
 label.lab{font-size:12.5px;font-weight:500;color:var(--charcoal);letter-spacing:.3px}
@@ -589,16 +593,20 @@ function renderInicio(m){
       <div class="card kpi k4" id="kpiCitasHoy" style="cursor:pointer"><div class="lab">📅 Citas de hoy</div><div class="val">${citasHoy.length}</div><div class="sub">${citasHoy.length?'Toca para ver y contactar →':(citasHoy.filter(a=>!a.abono).length+' sin abono')}</div></div>
     </div>
 
-    <div style="margin-bottom:22px">
-      <button class="btn btn-gold btn-sm" id="btnMeta">🎯 Meta del mes${goal>0?' · '+pct+'%':''}</button>
-    </div>
-
     <div class="hero-cta">
       <div class="txt">
         <h2>¿Nueva clienta?</h2>
         <p>Agenda una cita con fecha, hora, servicio y abono — se colorea según la trabajadora.</p>
       </div>
       <button class="btn-reservar" id="openReservar"><span class="ic">📅</span> Reservar Cita</button>
+    </div>
+
+    <div class="card pad" style="margin-bottom:22px">
+      <div class="row-between">
+        <h2 style="font-size:20px">📅 Citas de hoy <span class="pill-count">${citasHoy.length}</span></h2>
+        <span class="eyebrow">${new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})}</span>
+      </div>
+      <div id="todayCitas"></div>
     </div>
 
     <div class="card pad">
@@ -636,11 +644,35 @@ function renderInicio(m){
   document.getElementById('openReservar').onclick=()=>openReservar();
   document.getElementById('goCierre').onclick=()=>openCierre();
   document.getElementById('kpiCitasHoy').onclick=()=>openDay(todayISO());
-  document.getElementById('btnMeta').onclick=()=>openMeta();
   mountServiceForm(document.getElementById('svcFormHost'));
   renderTodayTable();
+  renderTodayCitas();
   renderRemind(citasManana);
   renderUpdBanner();
+}
+function renderTodayCitas(){
+  const host=document.getElementById('todayCitas'); if(!host) return;
+  const evs=DB.appointments.filter(a=>a.fecha===todayISO()).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
+  if(!evs.length){ host.innerHTML=`<div class="empty"><span class="big">🌙</span>No hay citas para hoy.</div>`; return; }
+  host.innerHTML=`<div class="table-wrap"><table>
+    <thead><tr><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Acciones</th></tr></thead>
+    <tbody>${evs.map(a=>`<tr>
+      <td><strong>${esc(a.hora)}</strong></td>
+      <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}</td>
+      <td>${a.telefono?esc(a.telefono):'<span style="color:var(--muted)">—</span>'}</td>
+      <td>${esc(a.servicio)||'<span style="color:var(--muted)">—</span>'}</td>
+      <td>${esc(a.trabajadora)||'<span style="color:var(--muted)">—</span>'}</td>
+      <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
+      <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-ec="${a.id}" title="Editar">✏️</button>${a.telefono?` <button class="btn btn-rose btn-sm" data-wc="${a.id}" title="WhatsApp">📲</button>`:''}${isAdmin()?` <button class="btn btn-danger btn-sm" data-dc="${a.id}" title="Eliminar">✕</button>`:''}</td>
+    </tr>`).join("")}</tbody></table></div>`;
+  host.querySelectorAll('[data-ec]').forEach(b=>b.onclick=()=>openEditAppointment(b.dataset.ec));
+  host.querySelectorAll('[data-wc]').forEach(b=>b.onclick=()=>sendReminder(DB.appointments.find(x=>x.id===b.dataset.wc)));
+  host.querySelectorAll('[data-dc]').forEach(b=>b.onclick=()=>{
+    if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
+    const a=DB.appointments.find(x=>x.id===b.dataset.dc);
+    confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
+      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.dc); save(); refreshKpis(); toast("Cita eliminada"); });
+  });
 }
 function renderRemind(list){
   const host=document.getElementById('remindTable'); if(!host) return;
@@ -671,64 +703,71 @@ function workerOptions(sel){
   return `<option value="">— ¿Quién realiza? —</option>`+
     DB.workers.map(w=>`<option value="${esc(w.name)}" ${w.name===sel?'selected':''}>${esc(w.name)}</option>`).join("");
 }
+function svcRowHTML(){
+  return `<div class="svc-row">
+    <div class="field"><label class="lab">Servicio</label><select class="r_svc">${serviceOptions()}</select></div>
+    <div class="field"><label class="lab">Tipo de pago</label><select class="r_tipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
+    <div class="field"><label class="lab">Quién realiza</label><select class="r_worker">${workerOptions()}</select></div>
+    <div class="field"><label class="lab">Valor</label><input class="r_valor money-big" type="number" placeholder="0"></div>
+    <button class="r_del" title="Quitar este servicio" type="button">✕</button>
+  </div>`;
+}
 function mountServiceForm(host){
   host.innerHTML=`
   <div class="form-grid" style="margin-top:14px">
     <div class="field"><label class="lab">Fecha</label><input type="date" id="f_date" value="${todayISO()}"></div>
     <div class="field col-2" style="position:relative"><label class="lab">Cliente (nombre o celular)</label><input id="f_cliente" autocomplete="off" placeholder="Escribe el nombre o celular…"><div id="f_cliente_ac" class="autocomplete-list hidden"></div></div>
     <div class="field"><label class="lab">Celular</label><input id="f_cel" placeholder="Opcional"></div>
-    <div class="field col-2"><label class="lab">Servicio</label><select id="f_svc">${serviceOptions()}</select></div>
-    <div class="field"><label class="lab">Tipo de pago</label><select id="f_tipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
-    <div class="field"><label class="lab">Quién realiza el servicio</label><select id="f_worker">${workerOptions()}</select></div>
-    <div class="field"><label class="lab">Valor del servicio</label><input id="f_valor" class="money-big" type="number" placeholder="0"></div>
+  </div>
+  <div id="svcRows" style="margin-top:12px"></div>
+  <button class="btn btn-ghost btn-sm" id="svcAddRow" style="margin-top:4px">➕ Agregar otro servicio</button>
+  <div class="form-grid" style="margin-top:14px">
     <div class="field"><label class="lab">Abono recibido</label><input id="f_abono" type="number" value="0" placeholder="0"></div>
     <div class="field"><label class="lab">Valor a cobrar a la clienta</label><input id="f_cobrar" class="readonly money-big" readonly value="$ 0"></div>
   </div>
   <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
-    <button class="btn btn-rose" id="svcSave">💾 Guardar servicio</button>
-    <button class="btn btn-gold" id="svcAddMore" title="Guarda y deja lista la misma clienta para otro servicio">➕ Guardar y agregar otro</button>
+    <button class="btn btn-rose" id="svcSave">💾 Guardar</button>
     <button class="btn btn-ghost" id="svcClear">Limpiar</button>
   </div>`;
-  const svc=host.querySelector('#f_svc'), valor=host.querySelector('#f_valor'),
-        abono=host.querySelector('#f_abono'), cobrar=host.querySelector('#f_cobrar');
-  function recalc(){ const v=+valor.value||0, a=+abono.value||0; cobrar.value=COP(Math.max(0,v-a)); }
-  svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); recalc(); };
-  valor.oninput=recalc; abono.oninput=recalc;
+  const rowsHost=host.querySelector('#svcRows'), abono=host.querySelector('#f_abono'), cobrar=host.querySelector('#f_cobrar');
+  function recalc(){ let sum=0; rowsHost.querySelectorAll('.r_valor').forEach(i=>sum+=+i.value||0); cobrar.value=COP(Math.max(0,sum-(+abono.value||0))); }
+  function wireRow(row){
+    const svc=row.querySelector('.r_svc'), val=row.querySelector('.r_valor');
+    svc.onchange=()=>{ if(svc.value) val.value=priceOf(svc.value); recalc(); };
+    val.oninput=recalc;
+    row.querySelector('.r_del').onclick=()=>{ if(rowsHost.querySelectorAll('.svc-row').length<=1){ toast("Debe quedar al menos un servicio","err"); return; } row.remove(); recalc(); };
+  }
+  function addRow(){ rowsHost.insertAdjacentHTML('beforeend', svcRowHTML()); wireRow(rowsHost.lastElementChild); }
+  addRow(); // primera fila
+  host.querySelector('#svcAddRow').onclick=()=>addRow();
+  abono.oninput=recalc;
   mountClientAutocomplete(host.querySelector('#f_cliente'), host.querySelector('#f_cliente_ac'), host.querySelector('#f_cel'));
-  // pre-llena la misma clienta si se guardó con "agregar otro"
-  if(keepServiceClient){
-    host.querySelector('#f_cliente').value=keepServiceClient.name||'';
-    host.querySelector('#f_cel').value=keepServiceClient.tel||'';
-    if(keepServiceClient.date) host.querySelector('#f_date').value=keepServiceClient.date;
-    keepServiceClient=null;
-    setTimeout(()=>{ const sv=host.querySelector('#f_svc'); if(sv) sv.focus(); },60);
-  }
-  host.querySelector('#svcClear').onclick=()=>{ keepServiceClient=null; mountServiceForm(host); };
-  function doSvcSave(keep){
+  host.querySelector('#svcClear').onclick=()=>mountServiceForm(host);
+  host.querySelector('#svcSave').onclick=()=>{
     const cliente=host.querySelector('#f_cliente').value.trim();
-    const servicio=svc.value, worker=host.querySelector('#f_worker').value;
     if(!cliente){ toast("Escribe el nombre de la clienta","err"); return; }
-    if(!servicio){ toast("Elige un servicio","err"); return; }
-    if(!worker){ toast("Indica quién realiza el servicio","err"); return; }
-    const v=+valor.value||0, a=+abono.value||0;
-    const rec={
-      id:uid(), date:host.querySelector('#f_date').value||todayISO(),
-      cedula:'', cliente,
-      celular:host.querySelector('#f_cel').value.trim(), servicio,
-      tipo:host.querySelector('#f_tipo').value, valor:v, abono:a,
-      aCobrar:Math.max(0,v-a), quienRealiza:worker,
-      createdBy:CURRENT.name, ts:Date.now(), synced:false
-    };
-    DB.serviceLog.push(rec);
-    upsertClient(cliente, rec.celular);
+    const rows=[...rowsHost.querySelectorAll('.svc-row')];
+    const servicios=rows.map(r=>({servicio:r.querySelector('.r_svc').value, tipo:r.querySelector('.r_tipo').value, worker:r.querySelector('.r_worker').value, valor:+r.querySelector('.r_valor').value||0}))
+      .filter(x=>x.servicio);
+    if(!servicios.length){ toast("Elige al menos un servicio","err"); return; }
+    if(servicios.some(x=>!x.worker)){ toast("Indica quién realiza cada servicio","err"); return; }
+    const date=host.querySelector('#f_date').value||todayISO();
+    const celular=host.querySelector('#f_cel').value.trim();
+    let abonoRest=+abono.value||0;  // el abono total se reparte entre los servicios
+    const nuevos=[];
+    servicios.forEach((x,idx)=>{
+      const ap=Math.min(abonoRest, x.valor); abonoRest-=ap;
+      const rec={ id:uid(), date, cedula:'', cliente, celular, servicio:x.servicio, tipo:x.tipo,
+        valor:x.valor, abono:ap, aCobrar:Math.max(0,x.valor-ap), quienRealiza:x.worker,
+        createdBy:CURRENT.name, ts:Date.now()+idx, synced:false };
+      DB.serviceLog.push(rec); nuevos.push(rec);
+    });
+    upsertClient(cliente, celular);
     save();
-    pushService(rec);
-    if(keep){ keepServiceClient={name:cliente, tel:rec.celular, date:rec.date}; toast("Guardado ✓ · agrega otro servicio para "+cliente.split(' ')[0],"ok"); }
-    else { toast("Servicio guardado ✓","ok"); }
+    nuevos.forEach(r=>pushService(r));
+    toast(servicios.length>1?`${servicios.length} servicios guardados ✓`:"Servicio guardado ✓","ok");
     renderTodayTable(); refreshKpis();
-  }
-  host.querySelector('#svcSave').onclick=()=>doSvcSave(false);
-  host.querySelector('#svcAddMore').onclick=()=>doSvcSave(true);
+  };
 }
 function refreshKpis(){ if(VIEW==='inicio') renderInicio(document.getElementById('main')); }
 function openMeta(){
