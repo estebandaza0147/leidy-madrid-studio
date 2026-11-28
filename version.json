@@ -1,5 +1,5 @@
 {
-  "version": "1.13.0",
+  "version": "1.14.0",
   "date": "2026-11-28",
-  "notes": "Mas colores para las trabajadoras (11 colores de Google Calendar). Leyenda del calendario dinamica por trabajadora."
+  "notes": "Registrar servicio ahora es un boton junto a Reservar Cita (ventana flotante). Dashboard: Citas de hoy y luego Servicios de hoy."
 }

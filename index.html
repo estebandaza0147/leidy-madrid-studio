@@ -351,7 +351,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.13.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.14.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -612,9 +612,12 @@ function renderInicio(m){
     <div class="hero-cta">
       <div class="txt">
         <h2>¿Nueva clienta?</h2>
-        <p>Agenda una cita con fecha, hora, servicio y abono — se colorea según la trabajadora.</p>
+        <p>Agenda una cita o registra un servicio del día.</p>
       </div>
-      <button class="btn-reservar" id="openReservar"><span class="ic">📅</span> Reservar Cita</button>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;position:relative;z-index:1">
+        <button class="btn-reservar" id="openReservar"><span class="ic">📅</span> Reservar Cita</button>
+        <button class="btn-reservar" id="openRegSvc" style="background:linear-gradient(120deg,var(--gold),var(--gold-soft));color:#4a3a1e;animation:none"><span class="ic">💅</span> Registrar Servicio</button>
+      </div>
     </div>
 
     <div class="card pad" style="margin-bottom:22px">
@@ -626,14 +629,6 @@ function renderInicio(m){
     </div>
 
     <div class="card pad">
-      <div class="row-between">
-        <h2 style="font-size:20px">Registrar servicio del día</h2>
-        <span class="eyebrow">Se guarda en la hoja del mes</span>
-      </div>
-      <div id="svcFormHost"></div>
-    </div>
-
-    <div class="card pad section-gap">
       <div class="row-between">
         <h2 style="font-size:20px">Servicios de hoy <span class="pill-count">${tl.length}</span></h2>
         <button class="mini-link" id="goCierre">Ver cierre de día →</button>
@@ -660,7 +655,7 @@ function renderInicio(m){
   document.getElementById('openReservar').onclick=()=>openReservar();
   document.getElementById('goCierre').onclick=()=>openCierre();
   document.getElementById('kpiCitasHoy').onclick=()=>openDay(todayISO());
-  mountServiceForm(document.getElementById('svcFormHost'));
+  document.getElementById('openRegSvc').onclick=()=>openRegisterService();
   renderTodayTable();
   renderTodayCitas();
   renderRemind(citasManana);
@@ -728,7 +723,12 @@ function svcRowHTML(){
     <button class="r_del" title="Quitar este servicio" type="button">✕</button>
   </div>`;
 }
-function mountServiceForm(host){
+function openRegisterService(){
+  openModal("Registrar servicio del día","💅",`<div id="svcFormHostModal"></div>`,[],()=>{
+    mountServiceForm(document.querySelector('#modalRoot #svcFormHostModal'), ()=>{ closeModal(); refreshKpis(); });
+  },"wide");
+}
+function mountServiceForm(host, onSaved){
   host.innerHTML=`
   <div class="form-grid" style="margin-top:14px">
     <div class="field"><label class="lab">Fecha</label><input type="date" id="f_date" value="${todayISO()}"></div>
@@ -758,7 +758,7 @@ function mountServiceForm(host){
   host.querySelector('#svcAddRow').onclick=()=>addRow();
   abono.oninput=recalc;
   mountClientAutocomplete(host.querySelector('#f_cliente'), host.querySelector('#f_cliente_ac'), host.querySelector('#f_cel'));
-  host.querySelector('#svcClear').onclick=()=>mountServiceForm(host);
+  host.querySelector('#svcClear').onclick=()=>mountServiceForm(host, onSaved);
   host.querySelector('#svcSave').onclick=()=>{
     const cliente=host.querySelector('#f_cliente').value.trim();
     if(!cliente){ toast("Escribe el nombre de la clienta","err"); return; }
@@ -782,7 +782,7 @@ function mountServiceForm(host){
     save();
     nuevos.forEach(r=>pushService(r));
     toast(servicios.length>1?`${servicios.length} servicios guardados ✓`:"Servicio guardado ✓","ok");
-    renderTodayTable(); refreshKpis();
+    if(onSaved) onSaved(); else { renderTodayTable(); refreshKpis(); }
   };
 }
 function refreshKpis(){ if(VIEW==='inicio') renderInicio(document.getElementById('main')); }
