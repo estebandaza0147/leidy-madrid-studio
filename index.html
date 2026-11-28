@@ -300,6 +300,7 @@ tbody tr:hover{background:#fdf5f1}
       <button data-view="agenda"><span class="ic">📅</span><span class="lbl">Agenda</span></button>
       <button data-view="clientas"><span class="ic">💗</span><span class="lbl">Clientas</span></button>
       <button data-view="stats"><span class="ic">📊</span><span class="lbl">Estadísticas</span></button>
+      <button data-view="registros"><span class="ic">📋</span><span class="lbl">Registros</span></button>
       <button data-view="ajustes"><span class="ic">⚙️</span><span class="lbl">Ajustes</span></button>
     </nav>
   </header>
@@ -333,7 +334,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.6.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.7.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -470,6 +471,7 @@ function isAdmin(){ return !!(CURRENT && CURRENT.rol==='admin'); }
 function applyRoleUI(){
   const admin=isAdmin();
   document.querySelectorAll('#nav button[data-view="stats"]').forEach(b=>b.hidden=!admin);
+  document.querySelectorAll('#nav button[data-view="registros"]').forEach(b=>b.hidden=!admin);
 }
 
 /* ============================ LOGIN ============================ */
@@ -529,7 +531,7 @@ document.getElementById('nav').addEventListener('click',e=>{
   const b=e.target.closest('button[data-view]'); if(!b) return; setView(b.dataset.view);
 });
 function setView(v){
-  if(v==='stats' && !isAdmin()){ toast("Solo la administradora puede ver las estadísticas","err"); v='inicio'; }
+  if((v==='stats'||v==='registros') && !isAdmin()){ toast("Solo la administradora puede ver esta sección","err"); v='inicio'; }
   VIEW=v;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
   const m=document.getElementById('main'); m.scrollTop=0;
@@ -537,6 +539,7 @@ function setView(v){
   else if(v==='agenda') renderAgenda(m);
   else if(v==='clientas') renderClientas(m);
   else if(v==='stats') renderStats(m);
+  else if(v==='registros') renderRegistros(m);
   else if(v==='ajustes') renderAjustes(m);
 }
 
@@ -1060,6 +1063,99 @@ function drawStatCharts(rows){
 }
 function totalOf(rows){ return rows.reduce((a,r)=>a+(r.valor||0),0); }
 
+/* ============================ REGISTROS (ver/editar/eliminar) ============================ */
+let regSearch='', regFrom='', regTo='', regImportedOnly=false;
+function renderRegistros(m){
+  let rows=DB.serviceLog.slice();
+  if(regFrom) rows=rows.filter(r=>(r.date||'')>=regFrom);
+  if(regTo) rows=rows.filter(r=>(r.date||'')<=regTo);
+  if(regImportedOnly) rows=rows.filter(r=>isImported(r));
+  if(regSearch){ const f=regSearch.toLowerCase(); rows=rows.filter(r=>((r.cliente||'')+ ' '+(r.servicio||'')+' '+(r.quienRealiza||'')+' '+(r.celular||'')).toLowerCase().includes(f)); }
+  rows.sort((a,b)=>((b.date||'')+ (b.ts||0)).localeCompare((a.date||'')+(a.ts||0)));
+  const totalMatch=rows.length; const LIM=400; const shown=rows.slice(0,LIM);
+  m.innerHTML=`<div class="view">
+    <div class="eyebrow">Administración</div>
+    <h1 class="page-title">Registros de servicios</h1>
+    <p class="page-sub">Busca y <strong>edita</strong> cualquier entrada (incluido el histórico importado). Aquí puedes corregir nombres repetidos como "Ariel".</p>
+    <div class="card pad" style="margin-bottom:18px">
+      <div class="form-grid" style="gap:12px">
+        <div class="field col-2"><label class="lab">Buscar (nombre, servicio, trabajadora, teléfono)</label><input id="rg_search" value="${esc(regSearch)}" placeholder="Ej: Ariel"></div>
+        <div class="field"><label class="lab">📅 Desde</label><input type="date" id="rg_from" value="${regFrom}"></div>
+        <div class="field"><label class="lab">📅 Hasta</label><input type="date" id="rg_to" value="${regTo}"></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
+        <button class="chip ${regImportedOnly?'on':''}" id="rg_imp">📥 Solo importados</button>
+        <button class="btn btn-ghost btn-sm" id="rg_clear">Limpiar filtros</button>
+        <span class="page-sub" style="margin:0" id="rg_count">${totalMatch} coincidencia(s)${totalMatch>LIM?` · mostrando ${LIM}`:''}</span>
+      </div>
+    </div>
+    <div class="card pad">
+      <div id="rg_list"></div>
+    </div>
+  </div>`;
+  const s=document.getElementById('rg_search'); s.oninput=()=>{ regSearch=s.value; drawReg(); };
+  document.getElementById('rg_from').onchange=e=>{ regFrom=e.target.value; renderRegistros(m); };
+  document.getElementById('rg_to').onchange=e=>{ regTo=e.target.value; renderRegistros(m); };
+  document.getElementById('rg_imp').onclick=()=>{ regImportedOnly=!regImportedOnly; renderRegistros(m); };
+  document.getElementById('rg_clear').onclick=()=>{ regSearch='';regFrom='';regTo='';regImportedOnly=false; renderRegistros(m); };
+  drawReg();
+  function drawReg(){
+    let base=DB.serviceLog.slice();
+    if(regFrom) base=base.filter(r=>(r.date||'')>=regFrom);
+    if(regTo) base=base.filter(r=>(r.date||'')<=regTo);
+    if(regImportedOnly) base=base.filter(r=>isImported(r));
+    if(s.value){ const f=s.value.toLowerCase(); base=base.filter(r=>((r.cliente||'')+' '+(r.servicio||'')+' '+(r.quienRealiza||'')+' '+(r.celular||'')).toLowerCase().includes(f)); }
+    base.sort((a,b)=>((b.date||'')+(b.ts||0)).localeCompare((a.date||'')+(a.ts||0)));
+    const host=document.getElementById('rg_list'); const rowsShown=base.slice(0,LIM);
+    const cnt=document.getElementById('rg_count'); if(cnt) cnt.textContent=base.length+' coincidencia(s)'+(base.length>LIM?` · mostrando ${LIM}`:'');
+    if(!rowsShown.length){ host.innerHTML=`<div class="empty"><span class="big">📋</span>No hay registros que coincidan.</div>`; return; }
+    host.innerHTML=`<div class="table-wrap"><table>
+      <thead><tr><th>Fecha</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th><th></th></tr></thead>
+      <tbody>${rowsShown.map(r=>`<tr>
+        <td>${r.date||'—'}</td>
+        <td><strong>${esc(r.cliente)}</strong>${isImported(r)?' <span class="tag" style="background:var(--cream);color:var(--muted);font-size:10px">importado</span>':''}${r.celular?`<br><span style="font-size:11px;color:var(--muted)">${esc(r.celular)}</span>`:''}</td>
+        <td>${esc(r.servicio)}</td>
+        <td>${esc(r.quienRealiza)}</td>
+        <td class="num">${COP(r.valor)}</td>
+        <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-edit="${r.id}">✏️</button> <button class="btn btn-danger btn-sm" data-delr="${r.id}">✕</button></td>
+      </tr>`).join("")}</tbody></table></div>`;
+    host.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openEditRecord(b.dataset.edit));
+    host.querySelectorAll('[data-delr]').forEach(b=>b.onclick=()=>{
+      openModal("Eliminar registro","⚠️","<p>¿Eliminar esta entrada? No se puede deshacer.</p>",[{label:"Sí, eliminar",cls:"btn-danger",id:"dr_ok"},{label:"Cancelar",cls:"btn-ghost",id:"dr_x"}],()=>{
+        q('#dr_x').onclick=closeModal; q('#dr_ok').onclick=()=>{ DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.delr); save(); closeModal(); toast("Registro eliminado"); drawReg(); };
+      });
+    });
+  }
+}
+function openEditRecord(id){
+  const r=DB.serviceLog.find(x=>x.id===id); if(!r) return;
+  const body=`
+    <div class="form-grid">
+      <div class="field"><label class="lab">Fecha</label><input type="date" id="e_date" value="${r.date||''}"></div>
+      <div class="field"><label class="lab">Cédula</label><input id="e_cedula" value="${esc(r.cedula||'')}"></div>
+      <div class="field"><label class="lab">Cliente</label><input id="e_cliente" value="${esc(r.cliente||'')}"></div>
+      <div class="field"><label class="lab">Celular</label><input id="e_cel" value="${esc(r.celular||'')}"></div>
+      <div class="field col-2"><label class="lab">Servicio</label><select id="e_svc">${serviceOptions(r.servicio)}</select></div>
+      <div class="field"><label class="lab">Tipo de pago</label><select id="e_tipo">${DB.paymentTypes.map(t=>`<option ${t===r.tipo?'selected':''}>${esc(t)}</option>`).join("")}</select></div>
+      <div class="field"><label class="lab">Quién realiza</label><select id="e_worker">${workerOptions(r.quienRealiza)}</select></div>
+      <div class="field"><label class="lab">Valor del servicio</label><input type="number" id="e_valor" value="${r.valor||0}"></div>
+      <div class="field"><label class="lab">Abono</label><input type="number" id="e_abono" value="${r.abono||0}"></div>
+    </div>`;
+  openModal("Editar registro","✏️",body,[{label:"💾 Guardar cambios",cls:"btn-rose",id:"e_save"},{label:"Cancelar",cls:"btn-ghost",id:"e_x"}],()=>{
+    const svc=q('#e_svc'), valor=q('#e_valor'); svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); };
+    q('#e_x').onclick=closeModal;
+    q('#e_save').onclick=()=>{
+      const cliente=q('#e_cliente').value.trim(); if(!cliente){ toast("El cliente no puede ir vacío","err"); return; }
+      r.date=q('#e_date').value||r.date; r.cedula=q('#e_cedula').value.trim(); r.cliente=cliente;
+      r.celular=q('#e_cel').value.trim(); r.servicio=svc.value||r.servicio; r.tipo=q('#e_tipo').value;
+      r.quienRealiza=q('#e_worker').value; r.valor=+valor.value||0; r.abono=+q('#e_abono').value||0;
+      r.aCobrar=Math.max(0,r.valor-r.abono); r.edited=true;
+      save(); closeModal(); toast("Registro actualizado ✓","ok");
+      if(VIEW==='registros') renderRegistros(document.getElementById('main'));
+    };
+  },"wide");
+}
+
 /* ============================ AJUSTES ============================ */
 let settingsUnlocked=false, settingsTab="usuarios";
 function renderAjustes(m){
@@ -1343,16 +1439,19 @@ function toast(msg,kind){ const t=document.getElementById('toast'); t.textConten
 
 /* ============================ CLIENTAS ============================ */
 function daysSince(iso){ if(!iso) return 9999; return Math.floor((Date.now()-new Date(iso+'T00:00').getTime())/86400000); }
+/* Registros importados del Excel/Sheet: NO se agrupan por nombre (hay muchas
+   "Ariel" distintas). Viven en "Registros" para ver/editar, y suman en estadísticas. */
+function isImported(r){ return !!(r.imported || r.createdBy==='Excel' || r.createdBy==='Google'); }
 function clientIndex(){
   const map={};
   const touch=(name,tel)=>{ const key=(name||'').trim().toLowerCase(); if(!key) return null;
     if(!map[key]) map[key]={name:(name||'').trim(),tel:tel||'',photo:null,notes:'',manualId:null,visits:0,total:0,last:'',first:'',services:{}};
     if(tel && !map[key].tel) map[key].tel=tel; return map[key]; };
   (DB.clients||[]).forEach(c=>{ const e=touch(c.name,c.tel); if(!e) return; if(c.photo) e.photo=c.photo; if(c.notes) e.notes=c.notes; e.manualId=c.id; });
-  DB.serviceLog.forEach(r=>{ const c=touch(r.cliente,r.celular); if(!c) return;
+  DB.serviceLog.forEach(r=>{ if(isImported(r)) return; const c=touch(r.cliente,r.celular); if(!c) return;
     c.visits++; c.total+=r.valor||0; if(!c.last||r.date>c.last)c.last=r.date; if(!c.first||r.date<c.first)c.first=r.date;
     c.services[r.servicio]=(c.services[r.servicio]||0)+1; });
-  DB.appointments.forEach(a=>{ touch(a.nombre,a.telefono); });
+  DB.appointments.forEach(a=>{ if(isImported(a)) return; touch(a.nombre,a.telefono); });
   return Object.values(map).sort((a,b)=>b.total-a.total);
 }
 function cliAvatar(c){ return c.photo?`<img src="${c.photo}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;vertical-align:middle">`:`<span class="avatar" style="width:36px;height:36px;font-size:14px;display:inline-flex;vertical-align:middle">${initials(c.name)}</span>`; }
@@ -1367,7 +1466,7 @@ function renderClientas(m){
   m.innerHTML=`<div class="view">
     <div class="eyebrow">Clientas</div>
     <h1 class="page-title">Historial de clientas</h1>
-    <p class="page-sub">${all.length} clientas registradas · <strong>${lapsedCount}</strong> llevan más de ${lapseDays} días sin venir.</p>
+    <p class="page-sub">${all.length} clientas registradas · <strong>${lapsedCount}</strong> llevan más de ${lapseDays} días sin venir.${isAdmin()?' Los registros importados del Excel no se agrupan aquí (hay nombres repetidos); edítalos en <strong>Registros</strong>.':''}</p>
     <div class="card pad">
       <div class="row-between">
         <input id="cliSearch" placeholder="🔍 Buscar por nombre o teléfono" value="${esc(clientFilter)}" style="padding:11px 14px;border-radius:12px;border:1.5px solid var(--line);background:#fff;flex:1;min-width:180px;max-width:300px">
@@ -1410,7 +1509,7 @@ function clientByName(name){ return clientIndex().find(c=>c.name.toLowerCase()==
 function openClient(name){
   const c=clientByName(name); if(!c) return;
   const key=name.toLowerCase();
-  const hist=DB.serviceLog.filter(r=>(r.cliente||'').trim().toLowerCase()===key).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const hist=DB.serviceLog.filter(r=>!isImported(r) && (r.cliente||'').trim().toLowerCase()===key).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const citas=DB.appointments.filter(a=>(a.nombre||'').trim().toLowerCase()===key).sort((a,b)=>((b.fecha||'')+(b.hora||'')).localeCompare((a.fecha||'')+(a.hora||'')));
   const fav=Object.entries(c.services).sort((a,b)=>b[1]-a[1]).slice(0,4);
   const body=`
@@ -1631,7 +1730,7 @@ function pullFromGoogle(){
     if(!res||!res.ok||!res.servicios){ toast("No se pudo traer datos","err"); return; }
     let added=0; const existing=new Set(DB.serviceLog.map(r=>r.id||keyOf(r)));
     res.servicios.forEach(r=>{ const k=r.id||keyOf(r); if(existing.has(k)) return;
-      DB.serviceLog.push(Object.assign({}, r, {id:r.id||uid(), synced:true, createdBy:"Google", ts:Date.now()})); existing.add(k); added++; });
+      DB.serviceLog.push(Object.assign({}, r, {id:r.id||uid(), synced:true, createdBy:"Google", imported:true, ts:Date.now()})); existing.add(k); added++; });
     save(); updateSyncBadge();
     toast(added?("Traídos de Google: "+added+" servicio(s) ✓"):"Ya tenías todo lo de Google ✓","ok");
     if(VIEW==='clientas') renderClientas(document.getElementById('main'));
@@ -1725,7 +1824,7 @@ function importExcel(){
             cliente, celular:(row[5]!=null?String(row[5]):''), servicio:(row[6]!=null?String(row[6]):'').trim(),
             tipo:(row[7]!=null?String(row[7]):'').trim().toUpperCase(), valor, abono:Number(row[9])||0,
             aCobrar:(row[10]!=null?Number(row[10]):Math.max(0,valor-(Number(row[9])||0)))||0,
-            quienRealiza:(row[11]!=null?String(row[11]):'').trim(), createdBy:'Excel', ts:Date.now(), synced:true };
+            quienRealiza:(row[11]!=null?String(row[11]):'').trim(), createdBy:'Excel', imported:true, ts:Date.now(), synced:true };
           if(!rec.date||!rec.servicio){ skipped++; return; }
           if(existing.has(rec.id)){ skipped++; return; } existing.add(rec.id); DB.serviceLog.push(rec); added++;
         });

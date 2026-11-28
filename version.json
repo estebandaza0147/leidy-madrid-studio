@@ -1,5 +1,5 @@
 {
-  "version": "1.6.0",
+  "version": "1.7.0",
   "date": "2026-11-27",
-  "notes": "Estadísticas avanzadas con gráficos animados (Chart.js): filtro por trabajadora y por día o rango de días con calendario y atajos. Evolución, por trabajadora, mezcla de servicios, pago y días de la semana."
+  "notes": "Los registros importados ya no se agrupan como una sola clienta (evita juntar nombres repetidos). Nueva sección Registros (admin) para buscar y editar entradas antiguas."
 }
