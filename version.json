@@ -1,5 +1,5 @@
 {
-  "version": "1.10.1",
+  "version": "1.11.0",
   "date": "2026-11-28",
-  "notes": "Editar citas desde Proximas citas y desde la ventana del dia; eliminar citas (solo admin) desde la ventana del dia."
+  "notes": "Confirmacion antes de eliminar (citas, servicios, clientas, gastos, usuarios). Editar clientas desde cada fila y desde su ficha (actualiza nombre, telefono, foto y notas)."
 }

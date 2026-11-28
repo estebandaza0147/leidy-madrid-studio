@@ -347,7 +347,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.10.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.11.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -768,7 +768,9 @@ function renderTodayTable(){
       </tr>`;}).join("")}</tbody></table></div>`;
   host.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
     if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
-    DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.del); save(); renderTodayTable(); refreshKpis(); toast("Servicio eliminado");
+    const r=DB.serviceLog.find(x=>x.id===b.dataset.del);
+    confirmDelete(`¿Eliminar el servicio de <strong>${esc(r?r.cliente:'')}</strong> (${esc(r?r.servicio:'')})?`,()=>{
+      DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.del); save(); renderTodayTable(); refreshKpis(); toast("Servicio eliminado"); });
   });
 }
 
@@ -950,7 +952,7 @@ function openEditAppointment(id){
       save(); closeModal(); toast("Cita actualizada ✓","ok");
       if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
     };
-    const del=q('#e_del'); if(del) del.onclick=()=>{ DB.appointments=DB.appointments.filter(x=>x.id!==ap.id); save(); closeModal(); toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); };
+    const del=q('#e_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar la cita de <strong>${esc(ap.nombre||'')}</strong>?`,()=>{ DB.appointments=DB.appointments.filter(x=>x.id!==ap.id); save(); toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
   },"wide");
 }
 function renderUpcoming(){
@@ -973,7 +975,9 @@ function renderUpcoming(){
   host.querySelectorAll('[data-editap]').forEach(b=>b.onclick=()=>openEditAppointment(b.dataset.editap));
   host.querySelectorAll('[data-delap]').forEach(b=>b.onclick=()=>{
     if(!isAdmin()){ toast("Solo la administradora puede eliminar citas","err"); return; }
-    DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); renderAgenda(document.getElementById('main')); toast("Cita eliminada");
+    const a=DB.appointments.find(x=>x.id===b.dataset.delap);
+    confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
+      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); renderAgenda(document.getElementById('main')); toast("Cita eliminada"); });
   });
   host.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>{
     const a=DB.appointments.find(x=>x.id===b.dataset.wa); const tel=(a.telefono||"").replace(/\D/g,"");
@@ -1003,8 +1007,10 @@ function openDay(iso){
     document.querySelectorAll('#modalRoot [data-editday]').forEach(b=>b.onclick=()=>{ closeModal(); openEditAppointment(b.dataset.editday); });
     document.querySelectorAll('#modalRoot [data-delday]').forEach(b=>b.onclick=()=>{
       if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
-      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delday); save(); closeModal();
-      toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
+      const a=DB.appointments.find(x=>x.id===b.dataset.delday);
+      confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
+        DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delday); save();
+        toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
     });
   },"wide");
 }
@@ -1373,7 +1379,7 @@ function settingsUsuarios(p){
     list.querySelectorAll('[data-ueye]').forEach(b=>b.onclick=()=>{ const inp=list.querySelector(`[data-upin="${b.dataset.ueye}"]`); const show=inp.type==='password'; inp.type=show?'text':'password'; b.textContent=show?'🙈':'👁'; });
     list.querySelectorAll('[data-uclr]').forEach(b=>b.onclick=()=>{ user(b.dataset.uclr).pin=""; save(); draw(); toast("Contraseña quitada — ese usuario entra sin clave","ok"); });
     list.querySelectorAll('[data-urol]').forEach(i=>i.onchange=()=>{ user(i.dataset.urol).rol=i.value; save(); });
-    list.querySelectorAll('[data-udel]').forEach(b=>b.onclick=()=>{ if(DB.users.length<=1){toast("Debe quedar al menos un usuario","err");return;} DB.users=DB.users.filter(x=>x.id!==b.dataset.udel); save(); draw(); });
+    list.querySelectorAll('[data-udel]').forEach(b=>b.onclick=()=>{ if(DB.users.length<=1){toast("Debe quedar al menos un usuario","err");return;} const u=user(b.dataset.udel); confirmDelete(`¿Eliminar al usuario <strong>${esc(u?u.name:'')}</strong>?`,()=>{ DB.users=DB.users.filter(x=>x.id!==b.dataset.udel); save(); draw(); }); });
     list.querySelectorAll('[data-photo]').forEach(a=>a.onclick=()=>pickPhoto(a.dataset.photo,draw));
   }
   function user(id){ return DB.users.find(x=>x.id===id); }
@@ -1445,7 +1451,7 @@ function settingsGastos(p){
     list.innerHTML = gs.length?`<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Nombre</th><th class="num">Valor</th><th>Fecha</th><th></th></tr></thead><tbody>${
       gs.map(g=>`<tr><td><span class="tag" style="background:${g.tipo==='fijo'?'#f3e9d5':'#eadcef'};color:${g.tipo==='fijo'?'#916a1e':'#7a3e92'}">${g.tipo}</span></td><td>${esc(g.nombre)}</td><td class="num">${COP(g.valor)}</td><td>${g.fecha}</td><td class="num"><button class="btn btn-danger btn-sm" data-gd="${g.id}">✕</button></td></tr>`).join("")
     }</tbody></table></div>`:`<div class="empty"><span class="big">💸</span>Sin gastos registrados.</div>`;
-    list.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>{ DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.gd); save(); draw(); });
+    list.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>confirmDelete("¿Eliminar este gasto?",()=>{ DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.gd); save(); draw(); }));
   }
   draw();
   p.querySelector('#addG').onclick=()=>{
@@ -1552,6 +1558,11 @@ function openModal(title,icon,bodyHTML,footBtns,onMount,extraClass){
   if(onMount) onMount();
 }
 function closeModal(){ document.getElementById('modalRoot').innerHTML=""; }
+function confirmDelete(msg, onYes){
+  openModal("¿Eliminar?","⚠️",`<p>${msg}</p><p class="page-sub" style="margin-top:6px">Esta acción no se puede deshacer.</p>`,
+    [{label:"Sí, eliminar",cls:"btn-danger",id:"cd_yes"},{label:"Cancelar",cls:"btn-ghost",id:"cd_no"}],
+    ()=>{ q('#cd_no').onclick=closeModal; q('#cd_yes').onclick=()=>{ closeModal(); onYes(); }; });
+}
 let toastT;
 function toast(msg,kind){ const t=document.getElementById('toast'); t.textContent=msg; t.className=(kind||''); void t.offsetWidth; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),2600); }
 
@@ -1613,10 +1624,11 @@ function renderClientas(m){
           <td class="num">${c.visits}</td>
           <td class="num"><strong>${COP(c.total)}</strong></td>
           <td>${c.last?`${new Date(c.last+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'})} ${lapsed?`<span class="tag" style="background:#fdeaea;color:#c15b5b">${ds} días</span>`:''}`:'—'}</td>
-          <td class="num"><button class="btn btn-ghost btn-sm" data-cliwa="${esc(c.name)}">📲</button></td>
+          <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-cliedit="${esc(c.name)}" title="Editar clienta">✏️</button> <button class="btn btn-ghost btn-sm" data-cliwa="${esc(c.name)}" title="WhatsApp">📲</button></td>
         </tr>`;}).join("")}</tbody></table></div>`;
-    host.querySelectorAll('[data-cli]').forEach(tr=>tr.onclick=e=>{ if(e.target.closest('[data-cliwa]'))return; openClient(tr.dataset.cli); });
+    host.querySelectorAll('[data-cli]').forEach(tr=>tr.onclick=e=>{ if(e.target.closest('[data-cliwa]')||e.target.closest('[data-cliedit]'))return; openClient(tr.dataset.cli); });
     host.querySelectorAll('[data-cliwa]').forEach(b=>b.onclick=()=>reactivar(b.dataset.cliwa));
+    host.querySelectorAll('[data-cliedit]').forEach(b=>b.onclick=()=>editClient(b.dataset.cliedit));
   }
 }
 function applyCli(all,lapseDays){ let list=all;
@@ -1624,6 +1636,12 @@ function applyCli(all,lapseDays){ let list=all;
   if(clientLapsedOnly) list=list.filter(c=>c.visits>0 && daysSince(c.last)>lapseDays);
   return list; }
 function clientByName(name){ return clientIndex().find(c=>c.name.toLowerCase()===(name||'').toLowerCase()); }
+function editClient(name){
+  const c=clientByName(name); if(!c) return;
+  let id=c.manualId;
+  if(!id){ id=uid(); DB.clients.push({id,name:c.name,tel:c.tel||'',notes:c.notes||'',photo:c.photo||null,ts:Date.now()}); save(); } // promover a ficha editable
+  openClientForm(id);
+}
 function openClient(name){
   const c=clientByName(name); if(!c) return;
   const key=name.toLowerCase();
@@ -1648,11 +1666,10 @@ function openClient(name){
       return `<tr><td>${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'2-digit'})}</td><td>${esc(a.hora||'')}</td><td>${esc(a.servicio)}</td><td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.trabajadora||'')}</td><td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td><td>${futura?'<span class="tag" style="background:#eef7f0;color:#3c8c5e">Próxima</span>':'<span class="tag" style="background:var(--cream);color:var(--muted)">Pasada</span>'}</td></tr>`;}).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Aún no tiene citas agendadas.</div>'}
     <h3 style="margin:18px 0 10px;font-size:16px">💅 Historial de servicios <span class="pill-count">${hist.length}</span></h3>
     ${hist.length?`<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th></tr></thead><tbody>${hist.map(r=>`<tr><td>${r.date}</td><td>${esc(r.servicio)}</td><td>${esc(r.quienRealiza)}</td><td class="num">${COP(r.valor)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Sin servicios registrados aún.</div>'}`;
-  const foot=[{label:"📅 Agendar cita",cls:"btn-gold",id:"cli_cita"},{label:"📲 WhatsApp",cls:"btn-rose",id:"cli_wa"},{label:"Cerrar",cls:"btn-ghost",id:"cli_x"}];
-  if(c.manualId) foot.unshift({label:"✏️ Editar",cls:"btn-ghost",id:"cli_edit"});
+  const foot=[{label:"✏️ Editar",cls:"btn-ghost",id:"cli_edit"},{label:"📅 Agendar cita",cls:"btn-gold",id:"cli_cita"},{label:"📲 WhatsApp",cls:"btn-rose",id:"cli_wa"},{label:"Cerrar",cls:"btn-ghost",id:"cli_x"}];
   openModal(name,"💗",body,foot,()=>{
     q('#cli_x').onclick=closeModal; q('#cli_wa').onclick=()=>reactivar(name);
-    const ed=q('#cli_edit'); if(ed) ed.onclick=()=>{ closeModal(); openClientForm(c.manualId); };
+    const ed=q('#cli_edit'); if(ed) ed.onclick=()=>{ closeModal(); editClient(name); };
     q('#cli_cita').onclick=()=>{ closeModal(); openReservar(todayISO());
       const nm=document.querySelector('#modalRoot #r_nombre'); if(nm) nm.value=name;
       const tl=document.querySelector('#modalRoot #r_tel'); if(tl&&c.tel) tl.value=c.tel; };
@@ -1691,11 +1708,18 @@ function openClientForm(editId){
     q('#cf_save').onclick=()=>{
       const name=q('#cf_name').value.trim(); if(!name){ toast("Escribe el nombre de la clienta","err"); return; }
       const tel=q('#cf_tel').value.trim(), notes=q('#cf_notes').value.trim();
+      const oldName=existing?existing.name:null;
       if(existing){ existing.name=name; existing.tel=tel; existing.notes=notes; existing.photo=photo; }
       else DB.clients.push({id:uid(),name,tel,notes,photo,ts:Date.now()});
+      // si cambió el nombre, renombra sus citas y servicios (no los importados del Excel) para no duplicar
+      if(oldName && oldName.toLowerCase()!==name.toLowerCase()){
+        const o=oldName.toLowerCase();
+        DB.appointments.forEach(a=>{ if((a.nombre||'').trim().toLowerCase()===o) a.nombre=name; });
+        DB.serviceLog.forEach(r=>{ if(!isImported(r) && (r.cliente||'').trim().toLowerCase()===o) r.cliente=name; });
+      }
       save(); closeModal(); toast("Clienta guardada ✓","ok"); if(VIEW==='clientas') renderClientas(document.getElementById('main'));
     };
-    const del=q('#cf_del'); if(del) del.onclick=()=>{ DB.clients=DB.clients.filter(c=>c.id!==existing.id); save(); closeModal(); toast("Clienta eliminada"); if(VIEW==='clientas') renderClientas(document.getElementById('main')); };
+    const del=q('#cf_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar a la clienta <strong>${esc(existing.name||'')}</strong>?`,()=>{ DB.clients=DB.clients.filter(c=>c.id!==existing.id); save(); closeModal(); toast("Clienta eliminada"); if(VIEW==='clientas') renderClientas(document.getElementById('main')); });
   });
 }
 
