@@ -334,7 +334,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.8.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.8.2";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1223,10 +1223,18 @@ function settingsNube(p){
     <button class="btn btn-rose btn-sm" id="n_import">⬆️ Importar histórico desde Excel</button>
     <button class="btn btn-gold btn-sm" id="n_export_x">⬇️ Exportar a Excel (.xlsx)</button>
     <button class="btn btn-ghost btn-sm" id="n_mirror">🔄 Actualizar Excel en la carpeta</button>
+    <button class="btn btn-danger btn-sm" id="n_clearimp">🗑️ Borrar servicios importados</button>
   </div>`;
   p.querySelector('#n_import').onclick=()=>importExcel();
   p.querySelector('#n_export_x').onclick=()=>exportExcelDownload();
   p.querySelector('#n_mirror').onclick=()=>mirrorExcelToFolder(true).then(ok=>{ if(!ok) toast("Primero elige carpeta (y necesitas internet)","err"); });
+  p.querySelector('#n_clearimp').onclick=()=>{
+    const n=DB.serviceLog.filter(r=>isImported(r)).length;
+    if(!n){ toast("No hay servicios importados","err"); return; }
+    openModal("Borrar importados","⚠️",`<p>Se eliminarán <strong>${n}</strong> servicio(s) importados del Excel/Google Sheet. <strong>NO</strong> se tocan los que registraste en el programa, ni usuarios, citas o configuración.</p>`,
+      [{label:"Sí, borrar importados",cls:"btn-danger",id:"ci_ok"},{label:"Cancelar",cls:"btn-ghost",id:"ci_x"}],
+      ()=>{ q('#ci_x').onclick=closeModal; q('#ci_ok').onclick=()=>{ DB.serviceLog=DB.serviceLog.filter(r=>!isImported(r)); save(); closeModal(); toast("Importados eliminados ✓","ok"); renderSettingsPanel(p); }; });
+  };
   p.querySelector('#n_save').onclick=()=>{ s.syncUrl=p.querySelector('#n_sync').value.trim(); save(); toast("Enlace guardado","ok"); renderSettingsPanel(p); };
   p.querySelector('#n_test').onclick=()=>{ s.syncUrl=p.querySelector('#n_sync').value.trim(); save(); testSync(); };
   p.querySelector('#n_sync_now').onclick=()=>syncPending(true);
@@ -1729,8 +1737,11 @@ function pullFromGoogle(){
   window[cb]=res=>{ cleanup();
     if(!res||!res.ok||!res.servicios){ toast("No se pudo traer datos","err"); return; }
     let added=0; const existing=new Set(DB.serviceLog.map(r=>r.id||keyOf(r)));
-    res.servicios.forEach(r=>{ if(!r.date||!r.servicio||!r.cliente) return; const k=r.id||keyOf(r); if(existing.has(k)) return;
-      DB.serviceLog.push(Object.assign({}, r, {id:r.id||uid(), tipo:(r.tipo||'').toUpperCase(), synced:true, createdBy:"Google", imported:true, ts:Date.now()})); existing.add(k); added++; });
+    res.servicios.forEach(r=>{ if(!r.date||!r.servicio||!r.cliente) return;
+      let rid=r.id||keyOf(r);
+      if(typeof rid==='string' && rid.indexOf('x-')===0 && r.date.length>=4) rid='x'+r.date.slice(0,4)+rid.slice(1); // id por año
+      if(existing.has(rid)) return;
+      DB.serviceLog.push(Object.assign({}, r, {id:rid, tipo:(r.tipo||'').toUpperCase(), synced:true, createdBy:"Google", imported:true, ts:Date.now()})); existing.add(rid); added++; });
     save(); updateSyncBadge();
     toast(added?("Traídos de Google: "+added+" servicio(s) ✓"):"Ya tenías todo lo de Google ✓","ok");
     if(VIEW==='clientas') renderClientas(document.getElementById('main'));
@@ -1826,7 +1837,8 @@ function importExcel(){
         aoa.forEach((row,idx)=>{
           const d=parseAnyDate(row[2]); if(d) lastDate=d;   // la fecha solo está en la 1ª fila del día
           const cliente=(row[4]!=null?String(row[4]):'').trim(); if(!cliente) return;
-          const idExcel=(row[0]!=null&&String(row[0]).trim())?String(row[0]).trim():('x-'+mn+'-'+(8+idx)); // id estable por posición
+          let idExcel=(row[0]!=null&&String(row[0]).trim())?String(row[0]).trim():('x-'+mn+'-'+(8+idx)); // id estable por posición
+          if(idExcel.indexOf('x-')===0 && lastDate && lastDate.length>=4) idExcel='x'+lastDate.slice(0,4)+idExcel.slice(1); // id por año (evita choques entre años)
           const valor=Number(row[8])||0;
           const rec={ id:idExcel, date:lastDate, cedula:(row[3]!=null?String(row[3]):''),
             cliente, celular:(row[5]!=null?String(row[5]):''), servicio:(row[6]!=null?String(row[6]):'').trim(),
