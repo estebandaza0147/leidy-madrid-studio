@@ -54,6 +54,7 @@ function leerCitas(){
     if(g >= 0){ nombre = titulo.substring(0,g).trim(); servicio = titulo.substring(g+3).trim(); }
     var mTel = desc.match(/Tel:\s*([^\n\r]*)/i);
     var mTra = desc.match(/Trabajadora:\s*([^\n\r]*)/i);
+    var mNota = desc.match(/Nota:\s*([^\n\r]*)/i);
     var colorId = '';
     try { colorId = ev.getColor(); } catch(err) {}
     out.push({
@@ -64,6 +65,7 @@ function leerCitas(){
       hora: Utilities.formatDate(ini, tz, 'HH:mm'),
       servicio: servicio,
       trabajadora: (mTra && mTra[1] ? mTra[1].trim() : ''),
+      nota: (mNota && mNota[1] ? mNota[1].trim() : ''),
       colorId: colorId
     });
   }
@@ -183,6 +185,7 @@ function crearCita(a){
   var desc = 'Tel: ' + (a.telefono||'') +
              '\nTrabajadora: ' + (a.trabajadora||'') +
              '\nAbono: ' + (a.abono ? a.abonoValor : 'NO HA ABONADO') +
+             (a.nota ? '\nNota: ' + a.nota : '') +
              '\nAgendado en Leidy Madrid Studio';
   var ev = cal.createEvent(titulo, ini, fin, {description: desc});
   var color = a.colorId ? String(a.colorId)

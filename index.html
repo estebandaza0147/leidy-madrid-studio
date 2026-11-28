@@ -190,6 +190,7 @@ tbody tr:hover{background:#fdf5f1}
 .tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600}
 .tag-ef{background:#eef7f0;color:#3c8c5e} .tag-tr{background:#eef3fb;color:#3d6bb0}
 .worker-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.nota-mini{display:inline-block;margin-top:3px;font-size:11.5px;color:var(--terra);background:#fff6ef;border:1px solid var(--line);border-radius:8px;padding:2px 7px;line-height:1.35;max-width:100%}
 .empty{text-align:center;padding:38px 20px;color:var(--muted);font-size:14px}
 .empty .big{font-size:34px;display:block;margin-bottom:8px;opacity:.55}
 
@@ -364,7 +365,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.21.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.22.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -528,6 +529,8 @@ function durationOf(name){ const s=DB.services.find(x=>x.name===name); return s&
 function addMinutes(hhmm, mins){ if(!hhmm) return ''; const p=hhmm.split(':'); let t=(+p[0])*60+(+p[1])+(+mins||0); t=((t%1440)+1440)%1440; return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'); }
 function fmtDur(m){ m=+m||0; const h=Math.floor(m/60), mm=m%60; return (h?h+'h':'')+(h&&mm?' ':'')+(mm?mm+'min':'')||'0min'; }
 function horaRange(a){ const h=esc(a.hora||''); return a.horaFin?(h+' – '+esc(a.horaFin)):h; }
+/* Nota de la cita: línea pequeña para mostrar bajo el nombre en tablas/listas. */
+function notaLine(a){ return (a&&a.nota) ? `<br><span class="nota-mini">📝 ${esc(a.nota)}</span>` : ''; }
 /* --- Control de choques de horario por trabajadora --- */
 function timeToMin(hhmm){ if(!hhmm) return null; const p=String(hhmm).split(':'); return (+p[0])*60+(+p[1]); }
 function apEnd(a){ return a.horaFin || addMinutes(a.hora, durationOf(a.servicio)||60); }
@@ -848,7 +851,7 @@ function renderTodayCitas(){
     <thead><tr><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Acciones</th></tr></thead>
     <tbody>${evs.map(a=>`<tr>
       <td><strong>${horaRange(a)}</strong></td>
-      <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}</td>
+      <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}${notaLine(a)}</td>
       <td>${a.telefono?esc(a.telefono):'<span style="color:var(--muted)">—</span>'}</td>
       <td>${esc(a.servicio)||'<span style="color:var(--muted)">—</span>'}</td>
       <td>${esc(a.trabajadora)||'<span style="color:var(--muted)">—</span>'}</td>
@@ -871,7 +874,7 @@ function renderRemind(list){
     <thead><tr><th>Hora</th><th>Clienta</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Recordar</th></tr></thead>
     <tbody>${list.map(a=>`<tr>
       <td><strong>${horaRange(a)}</strong></td>
-      <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}</td>
+      <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}${notaLine(a)}</td>
       <td>${esc(a.servicio)}</td><td>${esc(a.trabajadora)}</td>
       <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
       <td><button class="btn btn-rose btn-sm" data-remind="${a.id}">📲 WhatsApp</button></td></tr>`).join("")}</tbody></table></div>`;
@@ -1088,7 +1091,8 @@ function openReservar(preFecha){
     </div>
     <div class="color-preview" id="colorPrev"></div>
     <div id="r_conflict"></div>
-    <div id="r_sched" style="margin-top:12px"></div>`;
+    <div id="r_sched" style="margin-top:12px"></div>
+    <div class="field" style="margin-top:14px"><label class="lab">📝 Nota (opcional)</label><textarea id="r_nota" rows="2" placeholder="Algo para recordar de la cliente o la cita… (ej: alérgica al gel, lleva diseño especial, trae su amiga)" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical"></textarea></div>`;
   openModal("Reservar Cita","📅",body,[
     {label:"💾 Guardar cita", cls:"btn-rose", id:"r_save"}
   ], ()=>{
@@ -1129,7 +1133,7 @@ function openReservar(preFecha){
       if(conf){ toast(conflictMsg(conf).replace('⚠️ ',''),"err"); checkConflict(); return; }
       const ap={ id:uid(), nombre, telefono:q('#r_tel').value.trim(), fecha:q('#r_fecha').value,
         hora:hora.value, horaFin:horaFin.value, servicio:svc.value, trabajadora:worker.value, valor:+valor.value||priceOf(svc.value),
-        abono, abonoValor:abono?(+abVal.value||0):0, abonoTipo:abono?q('#r_abonoTipo').value:'', estado:"agendada", createdBy:CURRENT.name, ts:Date.now(), synced:false };
+        abono, abonoValor:abono?(+abVal.value||0):0, abonoTipo:abono?q('#r_abonoTipo').value:'', nota:q('#r_nota').value.trim(), estado:"agendada", createdBy:CURRENT.name, ts:Date.now(), synced:false };
       DB.appointments.push(ap); upsertClient(nombre, q('#r_tel').value.trim()); save(); closeModal(); toast("Cita agendada ✓","ok");
       pushAppointment(ap);
       if(VIEW==='agenda') renderAgenda(document.getElementById('main'));
@@ -1156,7 +1160,7 @@ function renderAgenda(m){
     const isToday=iso===todayISO();
     const shown=evs.slice(0,3).map(a=>{
       const col=WORKER_COLOR_HEX[appointmentColor(a)];
-      return `<div class="cal-ev" style="background:${col}" title="${horaRange(a)} · ${esc(a.nombre)} · ${esc(a.servicio)}">${esc(a.hora||'')} ${esc(a.nombre)}</div>`;
+      return `<div class="cal-ev" style="background:${col}" title="${horaRange(a)} · ${esc(a.nombre)} · ${esc(a.servicio)}${a.nota?(' · 📝 '+esc(a.nota)):''}">${esc(a.hora||'')} ${esc(a.nombre)}${a.nota?' 📝':''}</div>`;
     }).join("");
     const more=evs.length>3?`<div class="cal-more">+${evs.length-3} más</div>`:"";
     return `<div class="cal-cell ${other?'other':''} ${isToday?'today':''}" data-date="${iso}">
@@ -1220,7 +1224,8 @@ function openEditAppointment(id){
       <div class="field"><label class="lab">¿Con cuánto?</label><input id="e_abonoVal" type="number" value="${ap.abonoValor||0}"></div>
       <div class="field"><label class="lab">¿Cómo pagó el abono?</label><select id="e_abonoTipo">${DB.paymentTypes.map(t=>`<option ${t===ap.abonoTipo?'selected':''}>${esc(t)}</option>`).join("")}</select></div>
     </div>
-    <div class="color-preview" id="ecolorPrev"></div>`;
+    <div class="color-preview" id="ecolorPrev"></div>
+    <div class="field" style="margin-top:14px"><label class="lab">📝 Nota (opcional)</label><textarea id="e_nota" rows="2" placeholder="Algo para recordar de la cliente o la cita…" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical">${esc(ap.nota||'')}</textarea></div>`;
   const foot=[{label:"💾 Guardar cambios",cls:"btn-rose",id:"e_save"}];
   if(isAdmin()) foot.unshift({label:"🗑️ Eliminar",cls:"btn-danger",id:"e_del"});
   foot.push({label:"Cerrar",cls:"btn-ghost",id:"e_x"});
@@ -1243,7 +1248,7 @@ function openEditAppointment(id){
       if(conf){ toast(conflictMsg(conf).replace('⚠️ ',''),"err"); return; }
       ap.nombre=nombre; ap.telefono=q('#e_tel').value.trim(); ap.fecha=q('#e_fecha').value||ap.fecha;
       ap.hora=hora.value||ap.hora; ap.horaFin=horaFin.value||ap.horaFin; ap.trabajadora=worker.value; ap.servicio=svc.value||ap.servicio;
-      ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; ap.abonoTipo=abono?q('#e_abonoTipo').value:''; if(ap.calColor) delete ap.calColor;
+      ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; ap.abonoTipo=abono?q('#e_abonoTipo').value:''; ap.nota=q('#e_nota').value.trim(); if(ap.calColor) delete ap.calColor;
       save(); closeModal(); toast("Cita actualizada ✓","ok");
       if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
     };
@@ -1261,7 +1266,7 @@ function renderUpcoming(){
       return `<tr>
         <td>${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'})}</td>
         <td>${horaRange(a)}</td>
-        <td><span class="worker-dot" style="background:${col}"></span><strong>${esc(a.nombre)}</strong>${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}</td>
+        <td><span class="worker-dot" style="background:${col}"></span><strong>${esc(a.nombre)}</strong>${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}${notaLine(a)}</td>
         <td>${esc(a.servicio)}</td>
         <td>${esc(a.trabajadora)}</td>
         <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
@@ -1288,7 +1293,7 @@ function openDay(iso){
     <tbody>${evs.map(a=>`<tr>
       <td>${creatorAvatar(a)}</td>
       <td><strong>${horaRange(a)}</strong></td>
-      <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}</td>
+      <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}${notaLine(a)}</td>
       <td>${a.telefono?esc(a.telefono):'<span style="color:var(--muted)">—</span>'}</td>
       <td>${esc(a.servicio)||'<span style="color:var(--muted)">—</span>'}</td>
       <td>${esc(a.trabajadora)||'<span style="color:var(--muted)">—</span>'}</td>
@@ -2171,7 +2176,7 @@ function pullCalendar(){
       const calColor = colorMap[c.colorId] || (w?w.color:'') || 'peacock';
       DB.appointments.push({ id:c.id, nombre:c.nombre||'(sin nombre)', telefono:c.telefono||'', fecha:c.fecha,
         hora:c.hora||'09:00', servicio:c.servicio||'', trabajadora:c.trabajadora||'', valor:priceOf(c.servicio)||0,
-        abono:(calColor!=='peacock'), abonoValor:0, estado:'agendada',
+        abono:(calColor!=='peacock'), abonoValor:0, nota:c.nota||'', estado:'agendada',
         createdBy:'Google Calendar', fromCalendar:true, synced:true, calColor:calColor, ts:Date.now() });
       existing.add(c.id); added++; });
     save();

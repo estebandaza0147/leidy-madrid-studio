@@ -1,5 +1,5 @@
 {
-  "version": "1.21.0",
+  "version": "1.22.0",
   "date": "2026-11-28",
-  "notes": "Efectivo/Transferencia ahora reparten bien cuando el abono se pagó con un método distinto al resto. Nuevo botón 'Detalles' en Ingresos de hoy con el desglose."
+  "notes": "Nuevo campo NOTA en las citas (reservar y editar). La nota se ve en el calendario, citas de hoy, día, próximas citas y recordatorios."
 }
