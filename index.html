@@ -122,7 +122,7 @@ main{flex:1;padding:clamp(18px,3vw,34px) clamp(16px,4vw,40px) 120px;max-width:12
 .kpi .val{font-family:var(--serif);font-size:30px;margin-top:8px;font-variant-numeric:tabular-nums;color:var(--ink)}
 .kpi .sub{font-size:12px;color:var(--muted);margin-top:3px}
 .kpi::after{content:"";position:absolute;right:-30px;top:-30px;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,var(--accent,var(--rose)) ,transparent 70%);opacity:.5}
-.kpi.k1{--accent:#f3d9cf} .kpi.k2{--accent:#e8cfa6} .kpi.k3{--accent:#d7c0e4} .kpi.k4{--accent:#bfe0ea}
+.kpi.k1{--accent:#f3d9cf} .kpi.k2{--accent:#e8cfa6} .kpi.k3{--accent:#d7c0e4} .kpi.k4{--accent:#bfe0ea} .kpi.k5{--accent:#cfe8d4}
 
 /* ---------- boton principal ---------- */
 .hero-cta{
@@ -351,7 +351,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.14.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.14.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -584,7 +584,9 @@ function renderInicio(m){
   const tl=todayLog();
   const ingresos=tl.reduce((a,r)=>a+(r.valor||0),0);
   const porCobrar=tl.reduce((a,r)=>a+(r.aCobrar||0),0);
+  const cobrado=tl.reduce((a,r)=>a+(r.abono||0),0);   // lo que ya se recibió (abonos)
   const efectivo=tl.filter(r=>r.tipo==='EFECTIVO').reduce((a,r)=>a+(r.valor||0),0);
+  const transfer=tl.filter(r=>r.tipo==='TRANSFERENCIA').reduce((a,r)=>a+(r.valor||0),0);
   const citasHoy=DB.appointments.filter(a=>a.fecha===todayISO());
   const hora=new Date().getHours();
   const saludo = hora<12?"Buenos días":hora<19?"Buenas tardes":"Buenas noches";
@@ -604,8 +606,9 @@ function renderInicio(m){
 
     <div class="grid kpis">
       <div class="card kpi k1"><div class="lab">💰 Ingresos de hoy</div><div class="val">${COP(ingresos)}</div><div class="sub">${tl.length} servicio(s) registrados</div></div>
-      <div class="card kpi k2"><div class="lab">⏳ Pendiente por cobrar</div><div class="val">${COP(porCobrar)}</div><div class="sub">Saldos del día</div></div>
-      <div class="card kpi k3"><div class="lab">💵 En efectivo</div><div class="val">${COP(efectivo)}</div><div class="sub">${COP(ingresos-efectivo)} en transferencia</div></div>
+      <div class="card kpi k2"><div class="lab">✅ Cobrado</div><div class="val">${COP(cobrado)}</div><div class="sub">${porCobrar>0?COP(porCobrar)+' pendiente':'Todo cobrado'}</div></div>
+      <div class="card kpi k3"><div class="lab">💵 En efectivo</div><div class="val">${COP(efectivo)}</div></div>
+      <div class="card kpi k5"><div class="lab">🏦 En transferencia</div><div class="val">${COP(transfer)}</div></div>
       <div class="card kpi k4" id="kpiCitasHoy" style="cursor:pointer"><div class="lab">📅 Citas de hoy</div><div class="val">${citasHoy.length}</div><div class="sub">${citasHoy.length?'Toca para ver y contactar →':(citasHoy.filter(a=>!a.abono).length+' sin abono')}</div></div>
     </div>
 

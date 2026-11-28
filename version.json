@@ -1,5 +1,5 @@
 {
-  "version": "1.14.0",
+  "version": "1.14.1",
   "date": "2026-11-28",
-  "notes": "Registrar servicio ahora es un boton junto a Reservar Cita (ventana flotante). Dashboard: Citas de hoy y luego Servicios de hoy."
+  "notes": "Dashboard: nueva tarjeta 'En transferencia' y 'Pendiente por cobrar' cambiado a 'Cobrado'."
 }
