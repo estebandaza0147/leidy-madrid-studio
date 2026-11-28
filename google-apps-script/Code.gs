@@ -24,10 +24,39 @@ function doPost(e){
   }
 }
 
-/* ---- Prueba de conexión (JSONP) ---- */
+/* ---- Lectura: prueba de conexión y traer datos (JSONP) ---- */
 function doGet(e){
   var cb = e && e.parameter && e.parameter.callback;
+  var action = e && e.parameter && e.parameter.action;
+  if(action === 'pull') return responder(leerServicios(), cb);
   return responder({ok:true, service:'Leidy Madrid Studio', version:'1.0', time:new Date().toISOString(), pong:true}, cb);
+}
+
+/* Devuelve todos los servicios guardados en las hojas de los meses.
+   Sirve para recuperar datos o sincronizar otro computador desde Google. */
+function leerServicios(){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var out = [];
+  MESES.forEach(function(m){
+    var sh = ss.getSheetByName(m); if(!sh) return;
+    var max = sh.getMaxRows(); if(max < 8) return;
+    var vals = sh.getRange(8,1,max-7,13).getValues(); // A..M
+    vals.forEach(function(r){
+      if(!r[4]) return; // sin cliente (columna E) => fila vacía
+      out.push({
+        id: r[0] || '',
+        date: fmtFecha(r[2]),
+        cedula: r[3], cliente: r[4], celular: r[5], servicio: r[6],
+        tipo: r[7], valor: Number(r[8])||0, abono: Number(r[9])||0,
+        aCobrar: Number(r[10])||0, quienRealiza: r[11]
+      });
+    });
+  });
+  return {ok:true, servicios: out};
+}
+function fmtFecha(v){
+  if(v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return String(v||'').slice(0,10);
 }
 
 function responder(obj, cb){

@@ -63,17 +63,19 @@ input,select,textarea{font-family:var(--sans); font-size:14.5px}
 /* ====================== LOGIN ====================== */
 #login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px}
 .login-card{
-  width:min(460px,100%);background:var(--card);border-radius:28px;padding:42px 34px 34px;
+  width:min(600px,100%);background:var(--card);border-radius:28px;padding:42px 30px 34px;
   box-shadow:var(--shadow);text-align:center;animation:popIn .55s both;border:1px solid var(--line)
 }
 .login-card .logo{height:88px;margin-bottom:6px;animation:floaty 6s ease-in-out infinite}
 .login-sub{color:var(--muted);letter-spacing:3px;text-transform:uppercase;font-size:11px;margin:2px 0 26px}
 .login-greet{font-size:14px;color:var(--charcoal);margin-bottom:18px}
-.user-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:14px;margin-bottom:8px}
-.user-pick{background:var(--cream);border:1.5px solid transparent;border-radius:16px;padding:14px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;transition:.25s}
+.user-grid{display:grid;gap:12px;margin-bottom:8px}
+.user-pick{background:var(--cream);border:1.5px solid transparent;border-radius:16px;padding:14px 6px;display:flex;flex-direction:column;align-items:center;gap:8px;transition:.25s;min-width:0}
 .user-pick:hover{transform:translateY(-3px);border-color:var(--rose);box-shadow:var(--shadow-sm)}
 .user-pick.active{border-color:var(--rose-deep);background:#fff}
-.avatar{width:58px;height:58px;border-radius:50%;object-fit:cover;background:var(--rose);display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:22px;color:#fff;overflow:hidden;border:2px solid #fff;box-shadow:0 4px 12px -4px rgba(0,0,0,.25)}
+.user-pick .name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.avatar{width:54px;height:54px;border-radius:50%;object-fit:cover;background:var(--rose);display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:21px;color:#fff;overflow:hidden;border:2px solid #fff;box-shadow:0 4px 12px -4px rgba(0,0,0,.25);flex-shrink:0}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .user-pick .name{font-size:12.5px;font-weight:500;line-height:1.2}
 .user-pick .rol{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
 .pin-row{display:flex;gap:10px;margin-top:18px}
@@ -324,7 +326,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.2.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.3.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -409,6 +411,7 @@ function defaultData(){
     paymentTypes:["EFECTIVO","TRANSFERENCIA"],
     serviceLog:[],
     appointments:[],
+    clients:[],  // clientas agregadas manualmente {id,name,tel,photo,notes,ts}
     gastos:[],   // {id,tipo:'fijo'|'variable',nombre,valor,fecha}
     settings:{
       businessName:"Leidy Madrid Studio",
@@ -433,6 +436,7 @@ function load(){
   const sd=defaultData().settings;
   ["monthlyGoal","updateUrl","syncUrl","lapseDays"].forEach(k=>{ if(DB.settings[k]===undefined) DB.settings[k]=sd[k]; });
   if(!DB.gastos) DB.gastos=[];
+  if(!DB.clients) DB.clients=[];
   save();
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){ toast("No se pudo guardar","err"); } }
@@ -460,6 +464,8 @@ let VIEW="inicio";
 let loginPick=null;
 function renderLogin(){
   const box=document.getElementById('loginUsers');
+  const n=DB.users.length;
+  box.style.gridTemplateColumns = `repeat(${Math.min(n, n<=4?n:4)}, minmax(0,1fr))`;
   box.innerHTML = DB.users.map(u=>`
     <button class="user-pick" data-id="${u.id}">
       <div class="avatar">${avatarHTML(u)}</div>
@@ -469,6 +475,8 @@ function renderLogin(){
   box.querySelectorAll('.user-pick').forEach(b=>b.onclick=()=>{
     box.querySelectorAll('.user-pick').forEach(x=>x.classList.remove('active'));
     b.classList.add('active'); loginPick=b.dataset.id;
+    const u=DB.users.find(x=>x.id===loginPick);
+    if(!u.pin){ CURRENT=u; enterApp(); return; }   // sin contraseña: entra directo
     document.getElementById('pinArea').classList.remove('hidden');
     document.getElementById('loginErr').textContent="";
     const pin=document.getElementById('pinInput'); pin.value=""; pin.focus();
@@ -1000,12 +1008,13 @@ function settingsNube(p){
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
     <button class="btn btn-rose btn-sm" id="n_save">💾 Guardar enlace</button>
     <button class="btn btn-ghost btn-sm" id="n_test">🔌 Probar conexión</button>
-    <button class="btn btn-gold btn-sm" id="n_sync_now">☁️ Sincronizar ahora ${pend?`(${pend})`:''}</button>
+    <button class="btn btn-gold btn-sm" id="n_sync_now">☁️ Subir pendientes ${pend?`(${pend})`:''}</button>
+    <button class="btn btn-ghost btn-sm" id="n_pull">⬇️ Traer datos desde Google</button>
   </div>
-  <p class="page-sub" style="margin-top:10px">${syncConfigured()?(pend?`Hay <strong>${pend}</strong> registro(s) por subir.`:'Todo está sincronizado. ✓'):'Aún no has conectado Google.'}</p>
+  <p class="page-sub" style="margin-top:10px">${syncConfigured()?(pend?`Hay <strong>${pend}</strong> registro(s) por subir.`:'Todo está sincronizado. ✓'):'Aún no has conectado Google.'} La fuente en la nube es tu Google Sheet; el respaldo local es solo para emergencias.</p>
   <div class="hr"></div>
   <h2 style="font-size:19px">💾 Respaldo local automático</h2>
-  <p class="page-sub">Elige una carpeta del computador (ideal: una que ya sincronice con Google Drive o OneDrive). El programa guardará ahí un archivo del día automáticamente. ${fsSupported()?'':'<strong style="color:var(--danger)">Tu navegador no lo soporta — usa Chrome.</strong>'}</p>
+  <p class="page-sub">Elige una carpeta del computador (ideal: una que ya sincronice con Google Drive o OneDrive). Guarda 2 archivos automáticamente: <strong>LMStudio-ULTIMO.json</strong> (siempre el más reciente) y uno por día (historial). Es solo para emergencias; la nube real es tu Google Sheet. ${fsSupported()?'':'<strong style="color:var(--danger)">Tu navegador no lo soporta — usa Chrome.</strong>'}</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap">
     <button class="btn btn-rose btn-sm" id="n_folder" ${fsSupported()?'':'disabled'}>📁 Elegir carpeta de respaldo</button>
     <button class="btn btn-ghost btn-sm" id="n_backup_now">⬇️ Hacer respaldo ahora</button>
@@ -1015,25 +1024,30 @@ function settingsNube(p){
   p.querySelector('#n_save').onclick=()=>{ s.syncUrl=p.querySelector('#n_sync').value.trim(); save(); toast("Enlace guardado","ok"); renderSettingsPanel(p); };
   p.querySelector('#n_test').onclick=()=>{ s.syncUrl=p.querySelector('#n_sync').value.trim(); save(); testSync(); };
   p.querySelector('#n_sync_now').onclick=()=>syncPending(true);
+  p.querySelector('#n_pull').onclick=()=>pullFromGoogle();
   p.querySelector('#n_folder').onclick=()=>chooseBackupFolder();
   p.querySelector('#n_backup_now').onclick=()=>autoBackup(true).then(ok=>{ if(!ok) toast("Primero elige una carpeta de respaldo","err"); else renderSettingsPanel(p); });
   p.querySelector('#n_folder_check').onclick=async()=>{ const h=await idbGet("backupDir"); toast(h?("Carpeta configurada: "+(h.name||"✓")):"No has elegido carpeta todavía", h?"ok":"err"); };
 }
 function settingsUsuarios(p){
   p.innerHTML=`<div class="row-between"><h2 style="font-size:19px">Usuarios del programa</h2><button class="btn btn-rose btn-sm" id="addUser">＋ Nuevo usuario</button></div>
-  <p class="page-sub">Cada usuario tiene su contraseña y foto. El rol <strong>Admin</strong> puede abrir Ajustes.</p>
+  <p class="page-sub">Cada usuario tiene su contraseña y foto. El rol <strong>Admin</strong> puede abrir Ajustes. Toca 👁 para ver la contraseña, o déjala vacía y toca <strong>Quitar</strong> para que entre sin contraseña.</p>
   <div id="userList"></div>`;
   const list=p.querySelector('#userList');
   function draw(){
     list.innerHTML=DB.users.map(u=>`<div class="edit-row">
       <div class="avatar" style="width:46px;height:46px;cursor:pointer" data-photo="${u.id}" title="Cambiar foto">${avatarHTML(u)}</div>
       <input class="grow" value="${esc(u.name)}" data-uname="${u.id}" placeholder="Nombre">
-      <input class="w-small" value="${esc(u.pin)}" data-upin="${u.id}" placeholder="PIN">
+      <input class="w-small" type="password" value="${esc(u.pin)}" data-upin="${u.id}" placeholder="sin clave">
+      <button class="btn btn-ghost btn-sm" data-ueye="${u.id}" title="Ver / ocultar contraseña">👁</button>
+      <button class="btn btn-ghost btn-sm" data-uclr="${u.id}" title="Quitar contraseña">Quitar</button>
       <select data-urol="${u.id}"><option value="staff" ${u.rol==='staff'?'selected':''}>Staff</option><option value="admin" ${u.rol==='admin'?'selected':''}>Admin</option></select>
       <button class="btn btn-danger btn-sm" data-udel="${u.id}">Eliminar</button>
     </div>`).join("");
     list.querySelectorAll('[data-uname]').forEach(i=>i.onchange=()=>{ user(i.dataset.uname).name=i.value; save(); });
-    list.querySelectorAll('[data-upin]').forEach(i=>i.onchange=()=>{ user(i.dataset.upin).pin=i.value; save(); toast("Contraseña actualizada","ok"); });
+    list.querySelectorAll('[data-upin]').forEach(i=>i.onchange=()=>{ user(i.dataset.upin).pin=i.value.trim(); save(); toast(i.value.trim()?"Contraseña actualizada":"Usuario sin contraseña","ok"); });
+    list.querySelectorAll('[data-ueye]').forEach(b=>b.onclick=()=>{ const inp=list.querySelector(`[data-upin="${b.dataset.ueye}"]`); const show=inp.type==='password'; inp.type=show?'text':'password'; b.textContent=show?'🙈':'👁'; });
+    list.querySelectorAll('[data-uclr]').forEach(b=>b.onclick=()=>{ user(b.dataset.uclr).pin=""; save(); draw(); toast("Contraseña quitada — ese usuario entra sin clave","ok"); });
     list.querySelectorAll('[data-urol]').forEach(i=>i.onchange=()=>{ user(i.dataset.urol).rol=i.value; save(); });
     list.querySelectorAll('[data-udel]').forEach(b=>b.onclick=()=>{ if(DB.users.length<=1){toast("Debe quedar al menos un usuario","err");return;} DB.users=DB.users.filter(x=>x.id!==b.dataset.udel); save(); draw(); });
     list.querySelectorAll('[data-photo]').forEach(a=>a.onclick=()=>pickPhoto(a.dataset.photo,draw));
@@ -1222,14 +1236,16 @@ function daysSince(iso){ if(!iso) return 9999; return Math.floor((Date.now()-new
 function clientIndex(){
   const map={};
   const touch=(name,tel)=>{ const key=(name||'').trim().toLowerCase(); if(!key) return null;
-    if(!map[key]) map[key]={name:(name||'').trim(),tel:tel||'',visits:0,total:0,last:'',first:'',services:{}};
+    if(!map[key]) map[key]={name:(name||'').trim(),tel:tel||'',photo:null,notes:'',manualId:null,visits:0,total:0,last:'',first:'',services:{}};
     if(tel && !map[key].tel) map[key].tel=tel; return map[key]; };
+  (DB.clients||[]).forEach(c=>{ const e=touch(c.name,c.tel); if(!e) return; if(c.photo) e.photo=c.photo; if(c.notes) e.notes=c.notes; e.manualId=c.id; });
   DB.serviceLog.forEach(r=>{ const c=touch(r.cliente,r.celular); if(!c) return;
     c.visits++; c.total+=r.valor||0; if(!c.last||r.date>c.last)c.last=r.date; if(!c.first||r.date<c.first)c.first=r.date;
     c.services[r.servicio]=(c.services[r.servicio]||0)+1; });
   DB.appointments.forEach(a=>{ touch(a.nombre,a.telefono); });
   return Object.values(map).sort((a,b)=>b.total-a.total);
 }
+function cliAvatar(c){ return c.photo?`<img src="${c.photo}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;vertical-align:middle">`:`<span class="avatar" style="width:36px;height:36px;font-size:14px;display:inline-flex;vertical-align:middle">${initials(c.name)}</span>`; }
 let clientFilter="", clientLapsedOnly=false;
 function renderClientas(m){
   const all=clientIndex();
@@ -1244,8 +1260,11 @@ function renderClientas(m){
     <p class="page-sub">${all.length} clientas registradas · <strong>${lapsedCount}</strong> llevan más de ${lapseDays} días sin venir.</p>
     <div class="card pad">
       <div class="row-between">
-        <input id="cliSearch" placeholder="🔍 Buscar por nombre o teléfono" value="${esc(clientFilter)}" style="padding:11px 14px;border-radius:12px;border:1.5px solid var(--line);background:#fff;flex:1;min-width:200px;max-width:340px">
-        <button class="chip ${clientLapsedOnly?'on abono-no':''}" id="cliLapsed">💤 Solo las que no vuelven (+${lapseDays} días)</button>
+        <input id="cliSearch" placeholder="🔍 Buscar por nombre o teléfono" value="${esc(clientFilter)}" style="padding:11px 14px;border-radius:12px;border:1.5px solid var(--line);background:#fff;flex:1;min-width:180px;max-width:300px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="chip ${clientLapsedOnly?'on abono-no':''}" id="cliLapsed">💤 No vuelven (+${lapseDays}d)</button>
+          <button class="btn btn-rose btn-sm" id="cliAdd">＋ Agregar clienta</button>
+        </div>
       </div>
       <div id="cliList" style="margin-top:16px"></div>
     </div>
@@ -1253,6 +1272,7 @@ function renderClientas(m){
   const search=document.getElementById('cliSearch');
   search.oninput=()=>{ clientFilter=search.value; drawCli(list=applyCli(all,lapseDays)); };
   document.getElementById('cliLapsed').onclick=()=>{ clientLapsedOnly=!clientLapsedOnly; renderClientas(m); };
+  document.getElementById('cliAdd').onclick=()=>openClientForm();
   drawCli(list);
   function drawCli(rows){
     const host=document.getElementById('cliList');
@@ -1261,7 +1281,7 @@ function renderClientas(m){
       <thead><tr><th>Clienta</th><th>Teléfono</th><th class="num">Visitas</th><th class="num">Total gastado</th><th>Última visita</th><th></th></tr></thead>
       <tbody>${rows.map(c=>{ const ds=daysSince(c.last); const lapsed=c.visits>0&&ds>lapseDays;
         return `<tr data-cli="${esc(c.name)}" style="cursor:pointer">
-          <td><strong>${esc(c.name)}</strong></td>
+          <td><span style="display:inline-flex;align-items:center;gap:9px">${cliAvatar(c)}<strong>${esc(c.name)}</strong>${c.visits===0?'<span class="tag" style="background:var(--cream);color:var(--muted)">nueva</span>':''}</span></td>
           <td>${esc(c.tel)||'<span style="color:var(--muted)">—</span>'}</td>
           <td class="num">${c.visits}</td>
           <td class="num"><strong>${COP(c.total)}</strong></td>
@@ -1282,25 +1302,65 @@ function openClient(name){
   const hist=DB.serviceLog.filter(r=>(r.cliente||'').trim().toLowerCase()===name.toLowerCase()).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const fav=Object.entries(c.services).sort((a,b)=>b[1]-a[1]).slice(0,4);
   const body=`
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:16px">
+      ${cliAvatar(Object.assign({},c))}
+      <div>${c.tel?`<div>📞 ${esc(c.tel)}</div>`:'<div style="color:var(--muted)">Sin teléfono</div>'}${c.notes?`<div style="font-size:13px;color:var(--charcoal);margin-top:4px">📝 ${esc(c.notes)}</div>`:''}</div>
+    </div>
     <div class="grid kpis" style="margin-bottom:16px">
       <div class="card kpi k1"><div class="lab">Total gastado</div><div class="val">${COP(c.total)}</div></div>
       <div class="card kpi k3"><div class="lab">Visitas</div><div class="val">${c.visits}</div></div>
       <div class="card kpi k2"><div class="lab">Ticket promedio</div><div class="val">${COP(c.visits?c.total/c.visits:0)}</div></div>
       <div class="card kpi k4"><div class="lab">Última visita</div><div class="val" style="font-size:20px">${c.last?new Date(c.last+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'}):'—'}</div><div class="sub">${c.last?daysSince(c.last)+' días':''}</div></div>
     </div>
-    ${c.tel?`<p class="page-sub">📞 ${esc(c.tel)}</p>`:''}
     ${fav.length?`<h3 style="margin:8px 0 10px;font-size:16px">Servicios favoritos</h3><div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">${fav.map(([n,v])=>`<span class="tag" style="background:var(--cream);color:var(--charcoal);padding:6px 12px">${esc(n)} <strong>×${v}</strong></span>`).join("")}</div>`:''}
     <h3 style="margin:16px 0 10px;font-size:16px">Historial de servicios</h3>
     ${hist.length?`<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th></tr></thead><tbody>${hist.map(r=>`<tr><td>${r.date}</td><td>${esc(r.servicio)}</td><td>${esc(r.quienRealiza)}</td><td class="num">${COP(r.valor)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Sin servicios registrados aún (solo citas).</div>'}`;
-  openModal(name,"💗",body,[
-    {label:"📲 Escribir por WhatsApp",cls:"btn-rose",id:"cli_wa"},
-    {label:"Cerrar",cls:"btn-ghost",id:"cli_x"}
-  ],()=>{ q('#cli_x').onclick=closeModal; q('#cli_wa').onclick=()=>reactivar(name); },"wide");
+  const foot=[{label:"📲 Escribir por WhatsApp",cls:"btn-rose",id:"cli_wa"},{label:"Cerrar",cls:"btn-ghost",id:"cli_x"}];
+  if(c.manualId) foot.unshift({label:"✏️ Editar",cls:"btn-ghost",id:"cli_edit"});
+  openModal(name,"💗",body,foot,()=>{
+    q('#cli_x').onclick=closeModal; q('#cli_wa').onclick=()=>reactivar(name);
+    const ed=q('#cli_edit'); if(ed) ed.onclick=()=>{ closeModal(); openClientForm(c.manualId); };
+  },"wide");
 }
 function reactivar(name){
   const c=clientByName(name); const tel=(c&&c.tel||"").replace(/\D/g,"");
   const msg=encodeURIComponent(`¡Hola ${name}! 🌸 Te extrañamos en ${DB.settings.businessName}. Tenemos cupos disponibles esta semana — ¿te gustaría agendar tu próxima cita? 💅✨`);
   window.open(tel?`https://wa.me/57${tel}?text=${msg}`:`https://wa.me/?text=${msg}`,"_blank");
+}
+function openClientForm(editId){
+  const existing = editId ? (DB.clients||[]).find(c=>c.id===editId) : null;
+  let photo = existing?existing.photo:null;
+  const body=`
+    <div style="display:flex;gap:16px;align-items:center;margin-bottom:18px;flex-wrap:wrap">
+      <div class="avatar" id="cf_avatar" style="width:78px;height:78px;font-size:26px;cursor:pointer" title="Agregar foto">${photo?`<img src="${photo}" alt="">`:`<span>📷</span>`}</div>
+      <div>
+        <button class="btn btn-ghost btn-sm" id="cf_photo">📷 Elegir foto</button>
+        <button class="btn btn-ghost btn-sm" id="cf_photo_rm" style="${photo?'':'display:none'}">Quitar</button>
+        <div style="font-size:12px;color:var(--muted);margin-top:6px">Foto opcional</div>
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="field col-2"><label class="lab">Nombre y apellido</label><input id="cf_name" value="${existing?esc(existing.name):''}" placeholder="Ej: María Gómez"></div>
+      <div class="field"><label class="lab">Teléfono</label><input id="cf_tel" value="${existing?esc(existing.tel):''}" placeholder="300 000 0000"></div>
+      <div class="field col-2"><label class="lab">Notas (opcional)</label><textarea id="cf_notes" rows="2" placeholder="Preferencias, alergias, color favorito, etc.">${existing?esc(existing.notes||''):''}</textarea></div>
+    </div>`;
+  const foot=[{label:"💾 Guardar clienta",cls:"btn-rose",id:"cf_save"}];
+  if(existing) foot.unshift({label:"🗑️ Eliminar",cls:"btn-danger",id:"cf_del"});
+  openModal(existing?"Editar clienta":"Agregar clienta","💗",body,foot,()=>{
+    const av=q('#cf_avatar'), rm=q('#cf_photo_rm');
+    function setPhoto(p){ photo=p; av.innerHTML=p?`<img src="${p}" alt="">`:`<span>📷</span>`; rm.style.display=p?'':'none'; }
+    const pick=()=>{ const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
+      inp.onchange=()=>{ const f=inp.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>setPhoto(rd.result); rd.readAsDataURL(f); }; inp.click(); };
+    q('#cf_photo').onclick=pick; av.onclick=pick; rm.onclick=()=>setPhoto(null);
+    q('#cf_save').onclick=()=>{
+      const name=q('#cf_name').value.trim(); if(!name){ toast("Escribe el nombre de la clienta","err"); return; }
+      const tel=q('#cf_tel').value.trim(), notes=q('#cf_notes').value.trim();
+      if(existing){ existing.name=name; existing.tel=tel; existing.notes=notes; existing.photo=photo; }
+      else DB.clients.push({id:uid(),name,tel,notes,photo,ts:Date.now()});
+      save(); closeModal(); toast("Clienta guardada ✓","ok"); if(VIEW==='clientas') renderClientas(document.getElementById('main'));
+    };
+    const del=q('#cf_del'); if(del) del.onclick=()=>{ DB.clients=DB.clients.filter(c=>c.id!==existing.id); save(); closeModal(); toast("Clienta eliminada"); if(VIEW==='clientas') renderClientas(document.getElementById('main')); };
+  });
 }
 
 /* ============================ COMISIONES ============================ */
@@ -1439,6 +1499,30 @@ function testSync(){
   s.src=url+(url.includes("?")?"&":"?")+"action=ping&callback="+cb;
   document.body.appendChild(s);
 }
+function keyOf(r){ return [r.date,r.cliente,r.servicio,r.valor].join("|").toLowerCase(); }
+function pullFromGoogle(){
+  const url=DB.settings.syncUrl; if(!url){ toast("Configura el enlace de Google primero","err"); return; }
+  if(!navigator.onLine){ toast("Sin internet","err"); return; }
+  toast("Trayendo datos desde Google…");
+  const cb="lmpull_"+Date.now(); let done=false;
+  const s=document.createElement("script");
+  const timer=setTimeout(()=>{ if(!done){ cleanup(); toast("No respondió. Revisa el enlace.","err"); } },15000);
+  function cleanup(){ done=true; clearTimeout(timer); try{delete window[cb];}catch(e){} s.remove(); }
+  window[cb]=res=>{ cleanup();
+    if(!res||!res.ok||!res.servicios){ toast("No se pudo traer datos","err"); return; }
+    let added=0; const existing=new Set(DB.serviceLog.map(r=>r.id||keyOf(r)));
+    res.servicios.forEach(r=>{ const k=r.id||keyOf(r); if(existing.has(k)) return;
+      DB.serviceLog.push(Object.assign({}, r, {id:r.id||uid(), synced:true, createdBy:"Google", ts:Date.now()})); existing.add(k); added++; });
+    save(); updateSyncBadge();
+    toast(added?("Traídos de Google: "+added+" servicio(s) ✓"):"Ya tenías todo lo de Google ✓","ok");
+    if(VIEW==='clientas') renderClientas(document.getElementById('main'));
+    if(VIEW==='inicio') refreshKpis();
+    if(VIEW==='ajustes') renderAjustes(document.getElementById('main'));
+  };
+  s.onerror=()=>{ if(!done){ cleanup(); toast("No se pudo conectar","err"); } };
+  s.src=url+(url.includes("?")?"&":"?")+"action=pull&callback="+cb;
+  document.body.appendChild(s);
+}
 function updateSyncBadge(){
   const el=document.getElementById('syncStatus'); if(!el) return;
   if(!syncConfigured()){ el.innerHTML=""; return; }
@@ -1469,12 +1553,16 @@ async function getBackupDir(){
     const r=await h.requestPermission({mode:"readwrite"}); return r==="granted"?h:null;
   }catch(e){ return null; }
 }
+async function writeBackupFile(h,name,content){
+  const fh=await h.getFileHandle(name,{create:true});
+  const w=await fh.createWritable(); await w.write(content); await w.close();
+}
 async function autoBackup(force){
   const h=await getBackupDir(); if(!h) return false;
   try{
-    const name="LMStudio-"+todayISO()+".json";
-    const fh=await h.getFileHandle(name,{create:true});
-    const w=await fh.createWritable(); await w.write(JSON.stringify(DB,null,2)); await w.close();
+    const content=JSON.stringify(DB,null,2);
+    await writeBackupFile(h,"LMStudio-ULTIMO.json",content);          // siempre: el más reciente
+    await writeBackupFile(h,"LMStudio-"+todayISO()+".json",content);  // historial: uno por día
     try{ localStorage.setItem("LMS_lastBackup", new Date().toISOString()); }catch(e){}
     if(force) toast("Respaldo guardado en la carpeta ✓","ok");
     return true;
