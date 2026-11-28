@@ -340,7 +340,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.9.2";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.9.3";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -656,7 +656,7 @@ function renderRemind(list){
 function sendReminder(a){
   if(!a) return; const tel=(a.telefono||"").replace(/\D/g,"");
   const fecha=new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
-  const msg=encodeURIComponent(`¡Hola ${a.nombre}! 🌸 Te recordamos tu cita en ${DB.settings.businessName} el ${fecha} a las ${a.hora} para tu servicio de ${a.servicio}.`+(a.abono?` (abono registrado: ${COP(a.abonoValor)})`:``)+` ¡Te esperamos! 💅`);
+  const msg=encodeURIComponent(`¡Hola ${a.nombre}! Te recordamos tu cita en ${DB.settings.businessName} el ${fecha} a las ${a.hora} para tu servicio de ${a.servicio}.`+(a.abono?` (abono registrado: ${COP(a.abonoValor)})`:``)+` ¡Te esperamos!`);
   window.open(tel?`https://wa.me/57${tel}?text=${msg}`:`https://wa.me/?text=${msg}`,"_blank");
 }
 
@@ -897,7 +897,7 @@ function renderUpcoming(){
   });
   host.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>{
     const a=DB.appointments.find(x=>x.id===b.dataset.wa); const tel=(a.telefono||"").replace(/\D/g,"");
-    const msg=encodeURIComponent(`¡Hola ${a.nombre}! 🌸 Te recordamos tu cita en ${DB.settings.businessName} el ${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})} a las ${a.hora} para tu servicio de ${a.servicio}. ¡Te esperamos! 💅`);
+    const msg=encodeURIComponent(`¡Hola ${a.nombre}! Te recordamos tu cita en ${DB.settings.businessName} el ${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})} a las ${a.hora} para tu servicio de ${a.servicio}. ¡Te esperamos!`);
     window.open(tel?`https://wa.me/57${tel}?text=${msg}`:`https://wa.me/?text=${msg}`,"_blank");
   });
 }
@@ -1572,7 +1572,7 @@ function openClient(name){
 }
 function reactivar(name){
   const c=clientByName(name); const tel=(c&&c.tel||"").replace(/\D/g,"");
-  const msg=encodeURIComponent(`¡Hola ${name}! 🌸 Te extrañamos en ${DB.settings.businessName}. Tenemos cupos disponibles esta semana — ¿te gustaría agendar tu próxima cita? 💅✨`);
+  const msg=encodeURIComponent(`¡Hola ${name}! Te extrañamos en ${DB.settings.businessName}. Tenemos cupos disponibles esta semana, ¿te gustaría agendar tu próxima cita?`);
   window.open(tel?`https://wa.me/57${tel}?text=${msg}`:`https://wa.me/?text=${msg}`,"_blank");
 }
 function openClientForm(editId){

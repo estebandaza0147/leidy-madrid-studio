@@ -1,5 +1,5 @@
 {
-  "version": "1.9.2",
+  "version": "1.9.3",
   "date": "2026-11-28",
-  "notes": "La tarjeta 'Citas de hoy' ahora es clickeable: muestra las citas con telefono y boton de WhatsApp para contactar."
+  "notes": "Mensajes de WhatsApp automaticos sin emojis que WhatsApp Desktop mostraba como cuadros (se veian rotos). Mensaje limpio y profesional."
 }
