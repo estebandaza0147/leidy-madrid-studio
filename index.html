@@ -351,12 +351,33 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.15.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.16.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 /* ---------- datos por defecto (desde tu Excel LMSTUDIO 2026) ---------- */
+/* Duración por defecto (minutos) por servicio. Editable en Ajustes. */
+const DEFAULT_DURATIONS = {
+  "ACRILICAS/POLYGEL":120,"ACRILICAS/POLYGEL 2/3":120,"ACRILICAS/POLYGEL 3/4":120,
+  "ADICIONAL ACRILICA":15,"ADICIONAL DECORADO":15,"ADICIONAL PRESS":15,
+  "AXILA":20,"AXILA HILO":20,"BAÑO ACRILICO/POLYGEL":60,
+  "COMBO DISEÑO DE CEJAS":30,"COMBO HILO":30,"COMBO MEDIA PIERNA + AXILA":40,
+  "COMBO PESTAÑAS":120,"COMBO SEMIPERMANENTE MANOS Y PIES":120,"COMBO TRADICIONAL":60,
+  "DEPILACION BOZO":15,"DEPILACION CEJAS":20,"DIPING O BASE RUBER":90,
+  "DISEÑO DE CEJAS":30,"DISEÑO DE CEJAS + HENNA":40,"LAMINADO DE CEJAS":60,
+  "LIFTING":120,"LIMPIEZA":20,"MEDIA PIERNA":30,
+  "PEDI SPA SEMIPERMANENTE":90,"PEDI SPA TRADICIONAL":80,"PEDICURA SEMIPERMANENTE":60,
+  "PEDICURA TRADICIONAL":40,"PESTAÑAS 3DW":120,"PESTAÑAS 5DW":120,
+  "PESTAÑAS CLASICAS":120,"PESTAÑAS E. HUMEDO":120,"PESTAÑAS PESTAÑINA":120,
+  "PESTAÑAS YY":120,"PIERNA COMPLETA":45,"PRESS ON":120,
+  "PROM LIFTING":120,"PROM SEMIPERMANENTE":60,"RETIRO ACRILICO":20,
+  "RETIRO DE PESTAÑAS":20,"RETIRO SEMIPERMANENTE":15,"RETOQUE 5DW":90,
+  "RETOQUE ACRILICAS/POLYGEL":90,"RETOQUE ACRILICAS/POLYGEL2/3":90,"RETOQUE NATURAL":90,
+  "RETOQUE PESTAÑINA":90,"RETOQUE PRESS ON":90,"RETOQUE YY 3DW":90,
+  "SANDALIA DESECHABLE":5,"SECADO RAPIDO":40,"SECADO RAPIDO X2":60,
+  "SEMIPERMANENTE":60,"SEMIPERMANENTE X2":90,"TRADICIONAL":40,"TRADICIONAL X2":60
+};
 const DEFAULT_SERVICES = [
 ["ACRILICAS/POLYGEL",120000],["ACRILICAS/POLYGEL 2/3",130000],["ACRILICAS/POLYGEL 3/4",140000],
 ["ADICIONAL ACRILICA",10000],["ADICIONAL DECORADO",5000],["ADICIONAL PRESS",10000],
@@ -376,7 +397,7 @@ const DEFAULT_SERVICES = [
 ["RETOQUE PESTAÑINA",65000],["RETOQUE PRESS ON",70000],["RETOQUE YY 3DW",70000],
 ["SANDALIA DESECHABLE",10000],["SECADO RAPIDO",30000],["SECADO RAPIDO X2",50000],
 ["SEMIPERMANENTE",50000],["SEMIPERMANENTE X2",100000],["TRADICIONAL",25000],["TRADICIONAL X2",50000]
-].map(([name,price])=>({name,price}));
+].map(([name,price])=>({name,price,duration:DEFAULT_DURATIONS[name]||60}));
 
 const DEFAULT_WORKERS = [
   {name:"LEIDY M", participation:1.0, color:"flamingo"},
@@ -462,6 +483,7 @@ function load(){
   ["monthlyGoal","updateUrl","syncUrl","lapseDays"].forEach(k=>{ if(DB.settings[k]===undefined) DB.settings[k]=sd[k]; });
   if(!DB.gastos) DB.gastos=[];
   if(!DB.clients) DB.clients=[];
+  (DB.services||[]).forEach(s=>{ if(s.duration==null) s.duration=DEFAULT_DURATIONS[s.name]||60; });
   save();
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){ toast("No se pudo guardar","err"); } }
@@ -489,6 +511,9 @@ const WORKER_COLORS = WORKER_COLOR_HEX; // compatibilidad
 function colorLabel(key){ const d=WORKER_COLOR_DEFS.find(c=>c.key===key); return d?d.label:(key||''); }
 function workerByName(n){ return DB.workers.find(w=>w.name===n); }
 function priceOf(name){ const s=DB.services.find(x=>x.name===name); return s?s.price:0; }
+function durationOf(name){ const s=DB.services.find(x=>x.name===name); return s&&s.duration!=null?s.duration:(DEFAULT_DURATIONS[name]||60); }
+function addMinutes(hhmm, mins){ if(!hhmm) return ''; const p=hhmm.split(':'); let t=(+p[0])*60+(+p[1])+(+mins||0); t=((t%1440)+1440)%1440; return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'); }
+function fmtDur(m){ m=+m||0; const h=Math.floor(m/60), mm=m%60; return (h?h+'h':'')+(h&&mm?' ':'')+(mm?mm+'min':'')||'0min'; }
 function initials(name){ return (name||"?").trim().split(/\s+/).slice(0,2).map(p=>p[0]).join("").toUpperCase(); }
 function avatarHTML(u){ return u&&u.photo ? `<img src="${u.photo}" alt="">` : `<span>${initials(u?u.name:"?")}</span>`; }
 /* color de la cita: sin abono manda (azul); si abonó, color de la trabajadora */
@@ -874,9 +899,10 @@ function openReservar(preFecha){
       <div class="field col-2" style="position:relative"><label class="lab">Nombre y apellido</label><input id="r_nombre" autocomplete="off" placeholder="Busca o escribe el nombre…"><div id="r_nombre_ac" class="autocomplete-list hidden"></div></div>
       <div class="field" style="position:relative"><label class="lab">Teléfono</label><input id="r_tel" autocomplete="off" placeholder="Busca por teléfono…"><div id="r_tel_ac" class="autocomplete-list hidden"></div></div>
       <div class="field"><label class="lab">Fecha</label><input type="date" id="r_fecha" value="${f}"></div>
-      <div class="field"><label class="lab">Hora</label><input type="time" id="r_hora" value="09:00"></div>
-      <div class="field"><label class="lab">Trabajadora</label><select id="r_worker">${workerOptions()}</select></div>
       <div class="field col-2"><label class="lab">Servicio</label><select id="r_svc">${serviceOptions()}</select></div>
+      <div class="field"><label class="lab">Hora inicio</label><input type="time" id="r_hora" value="09:00"></div>
+      <div class="field"><label class="lab">Hora final</label><input type="time" id="r_horaFin" value="10:00"></div>
+      <div class="field"><label class="lab">Trabajadora</label><select id="r_worker">${workerOptions()}</select></div>
       <div class="field"><label class="lab">Valor del servicio</label><input id="r_valor" type="number" placeholder="0"></div>
     </div>
     <div class="hr"></div>
@@ -891,17 +917,17 @@ function openReservar(preFecha){
     </div>
     <div class="color-preview" id="colorPrev"></div>`;
   openModal("Reservar Cita","📅",body,[
-    {label:"Enviar lista de servicios (WhatsApp)", cls:"btn-ghost", id:"r_wa"},
-    {label:"Agregar a Google Calendar", cls:"btn-gold", id:"r_gcal"},
     {label:"💾 Guardar cita", cls:"btn-rose", id:"r_save"}
   ], ()=>{
     let abono=false;
-    const svc=q('#r_svc'), valor=q('#r_valor'), worker=q('#r_worker'),
+    const svc=q('#r_svc'), valor=q('#r_valor'), worker=q('#r_worker'), hora=q('#r_hora'), horaFin=q('#r_horaFin'),
           abNo=q('#ab_no'), abSi=q('#ab_si'), abWrap=q('#abonoWrap'), abVal=q('#r_abonoVal'), prev=q('#colorPrev');
     const rNom=q('#r_nombre'), rTel=q('#r_tel');
     mountClientSearch(rNom, q('#r_nombre_ac'), rNom, rTel);
     mountClientSearch(rTel, q('#r_tel_ac'), rNom, rTel);
-    svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); };
+    function recalcFin(){ if(svc.value) horaFin.value=addMinutes(hora.value, durationOf(svc.value)); }
+    svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); recalcFin(); };
+    hora.onchange=recalcFin;
     function updatePrev(){
       const col = !abono ? "peacock" : ((workerByName(worker.value)||{}).color||"flamingo");
       const label = !abono ? "Sin abono (azul)" : (colorLabel(col)+(worker.value?(" · "+worker.value):""));
@@ -918,27 +944,12 @@ function openReservar(preFecha){
       if(!svc.value){ toast("Elige un servicio","err"); return; }
       if(!worker.value){ toast("Elige la trabajadora","err"); return; }
       const ap={ id:uid(), nombre, telefono:q('#r_tel').value.trim(), fecha:q('#r_fecha').value,
-        hora:q('#r_hora').value, servicio:svc.value, trabajadora:worker.value, valor:+valor.value||priceOf(svc.value),
+        hora:hora.value, horaFin:horaFin.value, servicio:svc.value, trabajadora:worker.value, valor:+valor.value||priceOf(svc.value),
         abono, abonoValor:abono?(+abVal.value||0):0, abonoTipo:abono?q('#r_abonoTipo').value:'', estado:"agendada", createdBy:CURRENT.name, ts:Date.now(), synced:false };
       DB.appointments.push(ap); upsertClient(nombre, q('#r_tel').value.trim()); save(); closeModal(); toast("Cita agendada ✓","ok");
       pushAppointment(ap);
       if(VIEW==='agenda') renderAgenda(document.getElementById('main'));
       if(VIEW==='inicio') refreshKpis();
-    };
-    q('#r_wa').onclick=()=>{
-      const tel=(q('#r_tel').value||"").replace(/\D/g,"");
-      const txt=encodeURIComponent(DB.settings.waTemplates.unas);
-      const base = tel ? `https://wa.me/57${tel}?text=${txt}` : `https://wa.me/?text=${txt}`;
-      window.open(base,"_blank");
-    };
-    q('#r_gcal').onclick=()=>{
-      const nombre=q('#r_nombre').value.trim()||"Cita";
-      const d=q('#r_fecha').value.replace(/-/g,""); const h=(q('#r_hora').value||"09:00").replace(":","")+"00";
-      const endH=String((parseInt(q('#r_hora').value)||9)+1).padStart(2,"0")+"0000";
-      const details=encodeURIComponent(`Servicio: ${svc.value}\nTrabajadora: ${worker.value}\nTel: ${q('#r_tel').value}\nAbono: ${abono?COP(+abVal.value):'NO'}`);
-      const title=encodeURIComponent(`${nombre} — ${svc.value}`);
-      const url=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${d}T${h}/${d}T${endH}&details=${details}`;
-      window.open(url,"_blank");
     };
   });
 }
@@ -1009,9 +1020,10 @@ function openEditAppointment(id){
       <div class="field col-2"><label class="lab">Nombre y apellido</label><input id="e_nombre" value="${esc(ap.nombre||'')}"></div>
       <div class="field"><label class="lab">Teléfono</label><input id="e_tel" value="${esc(ap.telefono||'')}"></div>
       <div class="field"><label class="lab">Fecha</label><input type="date" id="e_fecha" value="${ap.fecha||''}"></div>
-      <div class="field"><label class="lab">Hora</label><input type="time" id="e_hora" value="${ap.hora||'09:00'}"></div>
-      <div class="field"><label class="lab">Trabajadora</label><select id="e_worker">${workerOptions(ap.trabajadora)}</select></div>
       <div class="field col-2"><label class="lab">Servicio</label><select id="e_svc">${serviceOptions(ap.servicio)}</select></div>
+      <div class="field"><label class="lab">Hora inicio</label><input type="time" id="e_hora" value="${ap.hora||'09:00'}"></div>
+      <div class="field"><label class="lab">Hora final</label><input type="time" id="e_horaFin" value="${ap.horaFin||addMinutes(ap.hora||'09:00',durationOf(ap.servicio))}"></div>
+      <div class="field"><label class="lab">Trabajadora</label><select id="e_worker">${workerOptions(ap.trabajadora)}</select></div>
       <div class="field"><label class="lab">Valor</label><input id="e_valor" type="number" value="${ap.valor||0}"></div>
     </div>
     <div class="hr"></div>
@@ -1029,8 +1041,10 @@ function openEditAppointment(id){
   if(isAdmin()) foot.unshift({label:"🗑️ Eliminar",cls:"btn-danger",id:"e_del"});
   foot.push({label:"Cerrar",cls:"btn-ghost",id:"e_x"});
   openModal("Editar cita","✏️",body,foot,()=>{
-    const svc=q('#e_svc'),valor=q('#e_valor'),worker=q('#e_worker'),abNo=q('#eab_no'),abSi=q('#eab_si'),abWrap=q('#eabonoWrap'),abVal=q('#e_abonoVal'),prev=q('#ecolorPrev');
-    svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); };
+    const svc=q('#e_svc'),valor=q('#e_valor'),worker=q('#e_worker'),hora=q('#e_hora'),horaFin=q('#e_horaFin'),abNo=q('#eab_no'),abSi=q('#eab_si'),abWrap=q('#eabonoWrap'),abVal=q('#e_abonoVal'),prev=q('#ecolorPrev');
+    function recalcFin(){ if(svc.value) horaFin.value=addMinutes(hora.value, durationOf(svc.value)); }
+    svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); recalcFin(); };
+    hora.onchange=recalcFin;
     function updatePrev(){
       const col=!abono?'peacock':((workerByName(worker.value)||{}).color||'flamingo');
       prev.innerHTML=`<div class="color-swatch" style="background:${WORKER_COLOR_HEX[col]}"></div><div><strong>Color en el calendario:</strong> ${esc(!abono?'Sin abono (azul)':colorLabel(col))}${worker.value?(' · '+esc(worker.value)):''}</div>`;
@@ -1042,7 +1056,7 @@ function openEditAppointment(id){
     q('#e_save').onclick=()=>{
       const nombre=q('#e_nombre').value.trim(); if(!nombre){ toast("Escribe el nombre","err"); return; }
       ap.nombre=nombre; ap.telefono=q('#e_tel').value.trim(); ap.fecha=q('#e_fecha').value||ap.fecha;
-      ap.hora=q('#e_hora').value||ap.hora; ap.trabajadora=worker.value; ap.servicio=svc.value||ap.servicio;
+      ap.hora=hora.value||ap.hora; ap.horaFin=horaFin.value||ap.horaFin; ap.trabajadora=worker.value; ap.servicio=svc.value||ap.servicio;
       ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; ap.abonoTipo=abono?q('#e_abonoTipo').value:''; if(ap.calColor) delete ap.calColor;
       save(); closeModal(); toast("Cita actualizada ✓","ok");
       if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
@@ -1490,20 +1504,23 @@ function pickPhoto(id,cb){
 }
 function settingsServicios(p){
   p.innerHTML=`<div class="row-between"><h2 style="font-size:19px">Servicios y precios 2026</h2><button class="btn btn-rose btn-sm" id="addSvc">＋ Agregar servicio</button></div>
-  <p class="page-sub">Estos precios alimentan el formulario y las citas. <span class="pill-count">${DB.services.length}</span> servicios.</p>
-  <div id="svcList" style="max-height:60vh;overflow:auto"></div>`;
+  <p class="page-sub">Precio y <strong>duración (minutos)</strong> de cada servicio. La duración calcula la hora final de la cita. <span class="pill-count">${DB.services.length}</span> servicios.</p>
+  <div class="edit-row" style="background:transparent;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;padding:0 10px;margin-bottom:2px"><span class="grow">Servicio</span><span class="w-money">Precio</span><span class="w-small">Min.</span><span style="width:34px"></span></div>
+  <div id="svcList" style="max-height:58vh;overflow:auto"></div>`;
   const list=p.querySelector('#svcList');
   function draw(){
     list.innerHTML=DB.services.map((s,i)=>`<div class="edit-row">
       <input class="grow" value="${esc(s.name)}" data-sn="${i}">
-      <input class="w-money" type="number" value="${s.price}" data-sp="${i}">
+      <input class="w-money" type="number" value="${s.price}" data-sp="${i}" title="Precio">
+      <input class="w-small" type="number" step="5" value="${s.duration!=null?s.duration:60}" data-sdur="${i}" title="Duración en minutos">
       <button class="btn btn-danger btn-sm" data-sd="${i}">✕</button></div>`).join("");
     list.querySelectorAll('[data-sn]').forEach(inp=>inp.onchange=()=>{ DB.services[+inp.dataset.sn].name=inp.value; save(); });
     list.querySelectorAll('[data-sp]').forEach(inp=>inp.onchange=()=>{ DB.services[+inp.dataset.sp].price=+inp.value||0; save(); });
-    list.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{ DB.services.splice(+b.dataset.sd,1); save(); draw(); });
+    list.querySelectorAll('[data-sdur]').forEach(inp=>inp.onchange=()=>{ DB.services[+inp.dataset.sdur].duration=+inp.value||0; save(); });
+    list.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>confirmDelete(`¿Eliminar el servicio <strong>${esc(DB.services[+b.dataset.sd].name)}</strong>?`,()=>{ DB.services.splice(+b.dataset.sd,1); save(); draw(); }));
   }
   draw();
-  p.querySelector('#addSvc').onclick=()=>{ DB.services.unshift({name:"NUEVO SERVICIO",price:0}); save(); draw(); };
+  p.querySelector('#addSvc').onclick=()=>{ DB.services.unshift({name:"NUEVO SERVICIO",price:0,duration:60}); save(); draw(); };
 }
 function settingsTrabajadoras(p){
   p.innerHTML=`<div class="row-between"><h2 style="font-size:19px">Trabajadoras y participación</h2><button class="btn btn-rose btn-sm" id="addW">＋ Agregar</button></div>

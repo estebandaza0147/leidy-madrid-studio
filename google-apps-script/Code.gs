@@ -177,7 +177,8 @@ function guardarServicio(r){
 function crearCita(a){
   var cal = CalendarApp.getDefaultCalendar();
   var ini = new Date(a.fecha + 'T' + (a.hora || '09:00') + ':00');
-  var fin = new Date(ini.getTime() + 60*60*1000); // 1 hora
+  var fin = a.horaFin ? new Date(a.fecha + 'T' + a.horaFin + ':00') : new Date(ini.getTime() + 60*60*1000);
+  if(fin <= ini) fin = new Date(ini.getTime() + 60*60*1000); // 1 hora
   var titulo = (a.nombre||'Cita') + ' — ' + (a.servicio||'');
   var desc = 'Tel: ' + (a.telefono||'') +
              '\nTrabajadora: ' + (a.trabajadora||'') +
