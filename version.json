@@ -1,5 +1,5 @@
 {
-  "version": "1.24.0",
+  "version": "1.25.0",
   "date": "2026-11-28",
-  "notes": "Campo de Notas también al registrar un servicio del día. Se ve en servicios de hoy, detalles de ingresos, registros e historial de la clienta."
+  "notes": "En la Agenda ahora puedes ir a cualquier mes/año con un selector, además de las flechas (ahora más visibles) y el botón Hoy."
 }

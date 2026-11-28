@@ -237,8 +237,9 @@ tbody tr:hover{background:#fdf5f1}
 /* agenda / calendario */
 .cal-head{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
 .cal-head h2{font-size:22px;text-transform:capitalize}
-.cal-nav{width:38px;height:38px;border-radius:50%;background:var(--cream);font-size:16px;color:var(--charcoal);transition:.2s}
-.cal-nav:hover{background:var(--rose);color:#fff}
+.cal-nav{width:38px;height:38px;border-radius:50%;background:var(--cream);border:1.5px solid var(--line);font-size:18px;font-weight:700;color:var(--charcoal);transition:.2s;cursor:pointer}
+.cal-nav:hover{background:var(--rose);color:#fff;border-color:var(--rose)}
+.cal-month{padding:7px 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);font-family:inherit;font-size:13px;color:var(--charcoal);cursor:pointer}
 .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
 .cal-dow{text-align:center;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);padding:4px 0;font-weight:600;min-width:0}
 .cal-cell{min-height:92px;min-width:0;overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:12px;padding:7px;display:flex;flex-direction:column;gap:4px;transition:.18s;cursor:pointer}
@@ -365,7 +366,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.24.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.25.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1174,10 +1175,11 @@ function renderAgenda(m){
     <p class="page-sub">Toca un día para agendar. El color indica trabajadora y estado de abono.</p>
     <div class="card pad">
       <div class="cal-head">
-        <button class="cal-nav" id="calPrev">‹</button>
+        <button class="cal-nav" id="calPrev" title="Mes anterior">‹</button>
         <h2>${monthName}</h2>
-        <button class="cal-nav" id="calNext">›</button>
-        <button class="cal-nav" id="calToday" title="Hoy" style="width:auto;padding:0 14px;border-radius:999px;font-size:13px">Hoy</button>
+        <button class="cal-nav" id="calNext" title="Mes siguiente">›</button>
+        <input type="month" id="calMonth" class="cal-month" value="${calY}-${String(calM+1).padStart(2,'0')}" title="Ir a cualquier mes">
+        <button class="cal-nav" id="calToday" title="Volver a hoy" style="width:auto;padding:0 14px;border-radius:999px;font-size:13px">Hoy</button>
         <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn-gold btn-sm" id="calPull">⬇️ Traer de Google Calendar</button>
           <button class="btn btn-rose btn-sm" id="calAdd">＋ Nueva cita</button>
@@ -1197,6 +1199,7 @@ function renderAgenda(m){
   document.getElementById('calPrev').onclick=()=>{ calM--; if(calM<0){calM=11;calY--;} renderAgenda(m); };
   document.getElementById('calNext').onclick=()=>{ calM++; if(calM>11){calM=0;calY++;} renderAgenda(m); };
   document.getElementById('calToday').onclick=()=>{ calY=now.getFullYear();calM=now.getMonth(); renderAgenda(m); };
+  document.getElementById('calMonth').onchange=(e)=>{ const v=(e.target.value||'').split('-'); if(v.length===2){ calY=+v[0]; calM=(+v[1])-1; renderAgenda(m); } };
   document.getElementById('calAdd').onclick=()=>openReservar();
   document.getElementById('calPull').onclick=()=>pullCalendar();
   m.querySelectorAll('.cal-cell').forEach(c=>c.onclick=()=>openDay(c.dataset.date));
