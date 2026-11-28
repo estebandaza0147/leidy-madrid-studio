@@ -1,5 +1,5 @@
 {
-  "version": "1.20.0",
+  "version": "1.21.0",
   "date": "2026-11-28",
-  "notes": "Las usuarias Staff ya no ven ni pueden abrir los Ajustes; solo la administradora."
+  "notes": "Efectivo/Transferencia ahora reparten bien cuando el abono se pagó con un método distinto al resto. Nuevo botón 'Detalles' en Ingresos de hoy con el desglose."
 }

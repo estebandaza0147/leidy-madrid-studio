@@ -288,6 +288,9 @@ tbody tr:hover{background:#fdf5f1}
 .row-between{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .mini-link{color:var(--rose-deep);font-weight:600;font-size:13px;background:none}
 .mini-link:hover{text-decoration:underline}
+.mini-stat{flex:1 1 120px;min-width:120px;background:var(--cream);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.mini-stat .mini-lab{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.mini-stat strong{font-size:17px;color:var(--ink)}
 .pill-count{background:var(--rose);color:#fff;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin-left:4px}
 .hr{height:1px;background:var(--line);margin:18px 0;border:none}
 @media(max-width:560px){
@@ -361,7 +364,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.20.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.21.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -687,6 +690,19 @@ function setView(v){
 
 /* ============================ INICIO ============================ */
 function todayLog(){ return DB.serviceLog.filter(r=>r.date===todayISO()); }
+/* Reparte el dinero de un servicio entre efectivo y transferencia:
+   el ABONO se cuenta según su propio método (abonoTipo) y el RESTO (lo que pagó
+   al final) según el tipo del servicio. Así, si abonó en transferencia y pagó el
+   resto en efectivo, cada parte suma donde corresponde. */
+function moneySplit(r){
+  const ab=+r.abono||0, total=+r.valor||0, rest=Math.max(0,total-ab);
+  const abT=((r.abonoTipo||r.tipo||'')+'').toUpperCase();
+  const restT=((r.tipo||'')+'').toUpperCase();
+  let ef=0, tr=0;
+  if(ab>0){ if(abT==='TRANSFERENCIA') tr+=ab; else ef+=ab; }
+  if(rest>0){ if(restT==='TRANSFERENCIA') tr+=rest; else ef+=rest; }
+  return {ef, tr};
+}
 function renderInicio(m){
   const tl=todayLog();
   const ingresos=tl.reduce((a,r)=>a+(r.valor||0),0);
@@ -694,8 +710,8 @@ function renderInicio(m){
   const abonosServ=tl.reduce((a,r)=>a+(r.abono||0),0);
   const abonosCitas=DB.appointments.filter(a=>a.fecha===todayISO()&&a.abono&&!a.atendida).reduce((s,a)=>s+(a.abonoValor||0),0);
   const abonos=abonosServ+abonosCitas;   // abonos de servicios + de citas (los de no-show quedan registrados)
-  const efectivo=tl.filter(r=>r.tipo==='EFECTIVO').reduce((a,r)=>a+(r.valor||0),0);
-  const transfer=tl.filter(r=>r.tipo==='TRANSFERENCIA').reduce((a,r)=>a+(r.valor||0),0);
+  const efectivo=tl.reduce((a,r)=>a+moneySplit(r).ef,0);
+  const transfer=tl.reduce((a,r)=>a+moneySplit(r).tr,0);
   const citasHoy=DB.appointments.filter(a=>a.fecha===todayISO());
   const hora=new Date().getHours();
   const saludo = hora<12?"Buenos días":hora<19?"Buenas tardes":"Buenas noches";
@@ -714,7 +730,7 @@ function renderInicio(m){
     <div id="updBanner"></div>
 
     <div class="grid kpis">
-      <div class="card kpi k1"><div class="lab">💰 Ingresos de hoy</div><div class="val">${COP(ingresos)}</div><div class="sub">${tl.length} servicio(s) registrados</div></div>
+      <div class="card kpi k1"><div class="lab">💰 Ingresos de hoy</div><div class="val">${COP(ingresos)}</div><div class="sub">${tl.length} servicio(s) registrados${tl.length?` · <button class="mini-link" id="ingDetalles" style="font-size:12.5px">Detalles →</button>`:''}</div></div>
       <div class="card kpi k2"><div class="lab">💵 Abonos</div><div class="val">${COP(abonos)}</div><div class="sub">citas y servicios de hoy</div></div>
       <div class="card kpi k3"><div class="lab">💵 En efectivo</div><div class="val">${COP(efectivo)}</div></div>
       <div class="card kpi k5"><div class="lab">🏦 En transferencia</div><div class="val">${COP(transfer)}</div></div>
@@ -768,10 +784,61 @@ function renderInicio(m){
   document.getElementById('goCierre').onclick=()=>openCierre();
   document.getElementById('kpiCitasHoy').onclick=()=>openDay(todayISO());
   document.getElementById('openRegSvc').onclick=()=>openRegisterService();
+  { const bd=document.getElementById('ingDetalles'); if(bd) bd.onclick=()=>openIngresosDetails(); }
   renderTodayTable();
   renderTodayCitas();
   renderRemind(citasManana);
   renderUpdBanner();
+}
+/* Ventana de detalles de los ingresos del día: qué se hizo, cuánto abonó cada
+   quien y con qué método, y con qué pagó el resto. */
+function openIngresosDetails(){
+  const tl=todayLog();
+  const ing=tl.reduce((a,r)=>a+(+r.valor||0),0);
+  let ef=0, tr=0, abServ=0;
+  tl.forEach(r=>{ const s=moneySplit(r); ef+=s.ef; tr+=s.tr; abServ+=(+r.abono||0); });
+  const citaAb=DB.appointments.filter(a=>a.fecha===todayISO()&&a.abono&&!a.atendida);
+  const abCitas=citaAb.reduce((a,x)=>a+(+x.abonoValor||0),0);
+  const metodo=(t)=>{ const u=(t||'').toUpperCase();
+    if(u==='TRANSFERENCIA') return '<span class="tag tag-tr">🏦 Transferencia</span>';
+    if(u==='EFECTIVO') return '<span class="tag tag-ef">💵 Efectivo</span>';
+    return t?`<span class="tag">${esc(t)}</span>`:''; };
+  const resumen=`
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <div class="mini-stat"><span class="mini-lab">Ingresos</span><strong>${COP(ing)}</strong></div>
+      <div class="mini-stat"><span class="mini-lab">💵 Efectivo</span><strong>${COP(ef)}</strong></div>
+      <div class="mini-stat"><span class="mini-lab">🏦 Transferencia</span><strong>${COP(tr)}</strong></div>
+      <div class="mini-stat"><span class="mini-lab">Abonos</span><strong>${COP(abServ+abCitas)}</strong></div>
+    </div>`;
+  const filas = tl.length ? tl.map(r=>{
+    const ab=+r.abono||0, rest=Math.max(0,(+r.valor||0)-ab);
+    return `<tr>
+      <td>${esc(r.cliente)||'—'}</td>
+      <td>${esc(r.servicio)||'—'}</td>
+      <td class="num"><strong>${COP(r.valor||0)}</strong></td>
+      <td>${ab>0?`${COP(ab)}<br>${metodo(r.abonoTipo||r.tipo)}`:'<span style="color:var(--muted)">Sin abono</span>'}</td>
+      <td>${rest>0?`${COP(rest)}<br>${metodo(r.tipo)}`:'<span style="color:var(--muted)">$0</span>'}</td>
+      <td>${esc(r.quienRealiza)||'—'}</td>
+    </tr>`; }).join('')
+    : `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px">Aún no hay servicios registrados hoy.</td></tr>`;
+  const tablaServ=`
+    <h3 style="font-size:15px;margin:4px 0 8px">Servicios de hoy</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Clienta</th><th>Servicio</th><th>Valor</th><th>Abonó</th><th>Pagó el resto</th><th>Realiza</th></tr></thead>
+      <tbody>${filas}</tbody></table></div>`;
+  const tablaCitas = citaAb.length ? `
+    <h3 style="font-size:15px;margin:18px 0 8px">Abonos de reservas de hoy</h3>
+    <p class="page-sub" style="margin:0 0 8px">Depósitos de citas agendadas para hoy que aún no se han atendido.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Clienta</th><th>Hora</th><th>Abonó</th><th>Método</th><th>Trabajadora</th></tr></thead>
+      <tbody>${citaAb.map(a=>`<tr>
+        <td>${esc(a.nombre)||'—'}</td>
+        <td>${horaRange(a)}</td>
+        <td class="num"><strong>${COP(a.abonoValor||0)}</strong></td>
+        <td>${metodo(a.abonoTipo)}</td>
+        <td>${esc(a.trabajadora)||'—'}</td></tr>`).join('')}</tbody></table></div>` : '';
+  openModal("Detalles de ingresos de hoy","📋",resumen+tablaServ+tablaCitas,
+    [{label:"Cerrar",cls:"btn-ghost",id:"idet_x"}],()=>{ q('#idet_x').onclick=closeModal; },"wide");
 }
 function renderTodayCitas(){
   const host=document.getElementById('todayCitas'); if(!host) return;
@@ -1248,8 +1315,8 @@ function openCierre(dateISO){
   const date=dateISO||todayISO();
   const tl=DB.serviceLog.filter(r=>r.date===date);
   const gastosDia=DB.gastos.filter(g=>g.fecha===date);
-  const efectivo=tl.filter(r=>r.tipo==='EFECTIVO').reduce((a,r)=>a+(r.valor||0),0);
-  const transfer=tl.filter(r=>r.tipo==='TRANSFERENCIA').reduce((a,r)=>a+(r.valor||0),0);
+  const efectivo=tl.reduce((a,r)=>a+moneySplit(r).ef,0);
+  const transfer=tl.reduce((a,r)=>a+moneySplit(r).tr,0);
   const ingresos=efectivo+transfer;
   const abonos=tl.reduce((a,r)=>a+(r.abono||0),0);
   const porCobrar=tl.reduce((a,r)=>a+(r.aCobrar||0),0);
@@ -1395,8 +1462,8 @@ function drawStatCharts(rows){
   mkChart('ch_svc',{type:'doughnut',data:{labels:top.map(x=>x[0]).concat(otros>0?['Otros']:[]),datasets:[{data:top.map(x=>x[1]).concat(otros>0?[otros]:[]),backgroundColor:CHART_PAL,borderWidth:2,borderColor:'#fff',hoverOffset:8}]},
     options:{responsive:true,maintainAspectRatio:false,cutout:'56%',plugins:{legend:{position:'right',labels:{boxWidth:11,font:{size:10.5},padding:8}},tooltip:{callbacks:{label:c=>c.label+': '+money(c.parsed)}}}}});
   // 4) Efectivo vs Transferencia
-  const ef=rows.filter(r=>r.tipo==='EFECTIVO').reduce((a,r)=>a+(r.valor||0),0);
-  const tr=rows.filter(r=>r.tipo==='TRANSFERENCIA').reduce((a,r)=>a+(r.valor||0),0);
+  const ef=rows.reduce((a,r)=>a+moneySplit(r).ef,0);
+  const tr=rows.reduce((a,r)=>a+moneySplit(r).tr,0);
   const otroP=totalOf(rows)-ef-tr;
   mkChart('ch_pay',{type:'doughnut',data:{labels:['Efectivo','Transferencia'].concat(otroP>0?['Otro']:[]),datasets:[{data:[ef,tr].concat(otroP>0?[otroP]:[]),backgroundColor:['#8FB996','#7FA8B5','#C2A06B'],borderWidth:2,borderColor:'#fff',hoverOffset:8}]},
     options:{responsive:true,maintainAspectRatio:false,cutout:'56%',plugins:{legend:{position:'right',labels:{boxWidth:11,font:{size:11},padding:10}},tooltip:{callbacks:{label:c=>c.label+': '+money(c.parsed)}}}}});
