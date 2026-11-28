@@ -1,5 +1,5 @@
 {
-  "version": "1.9.0",
+  "version": "1.9.1",
   "date": "2026-11-28",
-  "notes": "Traer citas ya existentes desde Google Calendar (para no perderlas). Boton en la Agenda."
+  "notes": "Arreglo del calendario de la Agenda: ya no se desborda cuando hay muchas citas; columnas de ancho fijo y mejor en pantallas pequenas."
 }
