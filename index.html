@@ -347,7 +347,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.11.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.11.2";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -481,6 +481,7 @@ function appointmentColor(ap){
 
 let CURRENT=null;  // usuario activo
 let VIEW="inicio";
+let keepServiceClient=null; // para "guardar y agregar otro" servicio a la misma clienta
 function isAdmin(){ return !!(CURRENT && CURRENT.rol==='admin'); }
 function applyRoleUI(){
   const admin=isAdmin();
@@ -685,6 +686,7 @@ function mountServiceForm(host){
   </div>
   <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
     <button class="btn btn-rose" id="svcSave">💾 Guardar servicio</button>
+    <button class="btn btn-gold" id="svcAddMore" title="Guarda y deja lista la misma clienta para otro servicio">➕ Guardar y agregar otro</button>
     <button class="btn btn-ghost" id="svcClear">Limpiar</button>
   </div>`;
   const svc=host.querySelector('#f_svc'), valor=host.querySelector('#f_valor'),
@@ -693,8 +695,16 @@ function mountServiceForm(host){
   svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); recalc(); };
   valor.oninput=recalc; abono.oninput=recalc;
   mountClientAutocomplete(host.querySelector('#f_cliente'), host.querySelector('#f_cliente_ac'), host.querySelector('#f_cel'));
-  host.querySelector('#svcClear').onclick=()=>mountServiceForm(host);
-  host.querySelector('#svcSave').onclick=()=>{
+  // pre-llena la misma clienta si se guardó con "agregar otro"
+  if(keepServiceClient){
+    host.querySelector('#f_cliente').value=keepServiceClient.name||'';
+    host.querySelector('#f_cel').value=keepServiceClient.tel||'';
+    if(keepServiceClient.date) host.querySelector('#f_date').value=keepServiceClient.date;
+    keepServiceClient=null;
+    setTimeout(()=>{ const sv=host.querySelector('#f_svc'); if(sv) sv.focus(); },60);
+  }
+  host.querySelector('#svcClear').onclick=()=>{ keepServiceClient=null; mountServiceForm(host); };
+  function doSvcSave(keep){
     const cliente=host.querySelector('#f_cliente').value.trim();
     const servicio=svc.value, worker=host.querySelector('#f_worker').value;
     if(!cliente){ toast("Escribe el nombre de la clienta","err"); return; }
@@ -711,10 +721,14 @@ function mountServiceForm(host){
     };
     DB.serviceLog.push(rec);
     upsertClient(cliente, rec.celular);
-    save(); toast("Servicio guardado ✓","ok");
+    save();
     pushService(rec);
-    mountServiceForm(host); renderTodayTable(); refreshKpis();
-  };
+    if(keep){ keepServiceClient={name:cliente, tel:rec.celular, date:rec.date}; toast("Guardado ✓ · agrega otro servicio para "+cliente.split(' ')[0],"ok"); }
+    else { toast("Servicio guardado ✓","ok"); }
+    renderTodayTable(); refreshKpis();
+  }
+  host.querySelector('#svcSave').onclick=()=>doSvcSave(false);
+  host.querySelector('#svcAddMore').onclick=()=>doSvcSave(true);
 }
 function refreshKpis(){ if(VIEW==='inicio') renderInicio(document.getElementById('main')); }
 function openMeta(){

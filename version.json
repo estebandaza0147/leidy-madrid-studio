@@ -1,5 +1,5 @@
 {
-  "version": "1.11.1",
+  "version": "1.11.2",
   "date": "2026-11-28",
-  "notes": "Meta del mes ahora es un boton (modal). Al reservar cita o registrar servicio, la clienta se agrega al directorio y queda disponible en el autocompletar."
+  "notes": "Boton 'Guardar y agregar otro' en registrar servicio: guarda y deja lista la misma clienta para otro servicio del dia."
 }
