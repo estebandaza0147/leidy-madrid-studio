@@ -361,7 +361,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.19.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.20.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -613,6 +613,7 @@ function applyRoleUI(){
   const admin=isAdmin();
   document.querySelectorAll('#nav button[data-view="stats"]').forEach(b=>b.hidden=!admin);
   document.querySelectorAll('#nav button[data-view="registros"]').forEach(b=>b.hidden=!admin);
+  document.querySelectorAll('#nav button[data-view="ajustes"]').forEach(b=>b.hidden=!admin);
 }
 
 /* ============================ LOGIN ============================ */
@@ -672,7 +673,7 @@ document.getElementById('nav').addEventListener('click',e=>{
   const b=e.target.closest('button[data-view]'); if(!b) return; setView(b.dataset.view);
 });
 function setView(v){
-  if((v==='stats'||v==='registros') && !isAdmin()){ toast("Solo la administradora puede ver esta sección","err"); v='inicio'; }
+  if((v==='stats'||v==='registros'||v==='ajustes') && !isAdmin()){ toast("Solo la administradora puede ver esta sección","err"); v='inicio'; }
   VIEW=v;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
   const m=document.getElementById('main'); m.scrollTop=0;

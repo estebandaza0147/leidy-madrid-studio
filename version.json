@@ -1,5 +1,5 @@
 {
-  "version": "1.19.1",
+  "version": "1.20.0",
   "date": "2026-11-28",
-  "notes": "En Reservar Cita se muestra el horario de la trabajadora con el hueco elegido en verde (cabe) o rojo (choca)."
+  "notes": "Las usuarias Staff ya no ven ni pueden abrir los Ajustes; solo la administradora."
 }
