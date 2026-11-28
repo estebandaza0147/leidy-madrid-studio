@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#201A18">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 /* ============================================================
    LEIDY MADRID STUDIO — Sistema de gestión del centro de estética
@@ -48,6 +49,7 @@ h1,h2,h3{font-family:var(--serif); font-weight:600; margin:0; letter-spacing:.3p
 button{font-family:var(--sans); cursor:pointer; border:none; background:none}
 input,select,textarea{font-family:var(--sans); font-size:14.5px}
 .hidden{display:none !important}
+[hidden]{display:none !important}
 ::-webkit-scrollbar{width:11px;height:11px}
 ::-webkit-scrollbar-thumb{background:var(--rose2);border-radius:10px;border:3px solid transparent;background-clip:content-box}
 
@@ -326,7 +328,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.4.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.5.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -459,6 +461,11 @@ function appointmentColor(ap){
 
 let CURRENT=null;  // usuario activo
 let VIEW="inicio";
+function isAdmin(){ return !!(CURRENT && CURRENT.rol==='admin'); }
+function applyRoleUI(){
+  const admin=isAdmin();
+  document.querySelectorAll('#nav button[data-view="stats"]').forEach(b=>b.hidden=!admin);
+}
 
 /* ============================ LOGIN ============================ */
 let loginPick=null;
@@ -494,7 +501,7 @@ document.getElementById('pinInput').addEventListener('keydown',e=>{ if(e.key==='
 function enterApp(){
   document.getElementById('login').style.display="none";
   document.getElementById('app').style.display="flex";
-  updateUserbar(); setView('inicio');
+  updateUserbar(); applyRoleUI(); setView('inicio');
   setTimeout(()=>checkUpdate(true), 1500); // chequeo silencioso de actualización
   setTimeout(()=>{ autoBackup(false); if(syncConfigured()) syncPending(false); }, 2000);
 }
@@ -517,6 +524,7 @@ document.getElementById('nav').addEventListener('click',e=>{
   const b=e.target.closest('button[data-view]'); if(!b) return; setView(b.dataset.view);
 });
 function setView(v){
+  if(v==='stats' && !isAdmin()){ toast("Solo la administradora puede ver las estadísticas","err"); v='inicio'; }
   VIEW=v;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
   const m=document.getElementById('main'); m.scrollTop=0;
@@ -708,9 +716,10 @@ function renderTodayTable(){
         <td class="num">${COP(r.valor)}</td>
         <td class="num">${COP(r.abono)}</td>
         <td class="num"><strong>${COP(r.aCobrar)}</strong></td>
-        <td class="num"><button class="btn btn-danger btn-sm" data-del="${r.id}">✕</button></td>
+        <td class="num">${isAdmin()?`<button class="btn btn-danger btn-sm" data-del="${r.id}">✕</button>`:''}</td>
       </tr>`;}).join("")}</tbody></table></div>`;
   host.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
+    if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
     DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.del); save(); renderTodayTable(); refreshKpis(); toast("Servicio eliminado");
   });
 }
@@ -860,9 +869,10 @@ function renderUpcoming(){
         <td>${esc(a.servicio)}</td>
         <td>${esc(a.trabajadora)}</td>
         <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
-        <td class="num"><button class="btn btn-ghost btn-sm" data-wa="${a.id}">📲</button> <button class="btn btn-danger btn-sm" data-delap="${a.id}">✕</button></td>
+        <td class="num"><button class="btn btn-ghost btn-sm" data-wa="${a.id}">📲</button>${isAdmin()?` <button class="btn btn-danger btn-sm" data-delap="${a.id}">✕</button>`:''}</td>
       </tr>`;}).join("")}</tbody></table></div>`;
   host.querySelectorAll('[data-delap]').forEach(b=>b.onclick=()=>{
+    if(!isAdmin()){ toast("Solo la administradora puede eliminar citas","err"); return; }
     DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); renderAgenda(document.getElementById('main')); toast("Cita eliminada");
   });
   host.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>{
@@ -918,12 +928,15 @@ function openCierre(dateISO){
     }</tbody></table></div>`:`<div class="empty">Sin servicios registrados.</div>`}
     <h3 style="margin:20px 0 10px;font-size:17px">Servicios realizados</h3>
     ${Object.keys(byS).length?`<div style="display:flex;flex-wrap:wrap;gap:8px">${Object.entries(byS).sort((a,b)=>b[1]-a[1]).map(([n,c])=>`<span class="tag" style="background:var(--cream);color:var(--charcoal);padding:6px 12px">${esc(n)} <strong>×${c}</strong></span>`).join("")}</div>`:`<div class="empty">—</div>`}`;
-  openModal("Cierre de día · "+new Date(date+'T00:00').toLocaleDateString('es-CO',{day:'numeric',month:'long',year:'numeric'}),"🧾",body,[
-    {label:"⬇️ Exportar a CSV (Excel)",cls:"btn-gold",id:"cierre_csv"},
-    {label:"Cerrar",cls:"btn-ghost",id:"cierre_close"}
-  ],()=>{
+  const foot=[];
+  if(isAdmin()){ foot.push({label:"◀ Día anterior",cls:"btn-ghost",id:"cierre_prev"},{label:"Día siguiente ▶",cls:"btn-ghost",id:"cierre_next"}); }
+  foot.push({label:"⬇️ CSV",cls:"btn-gold",id:"cierre_csv"},{label:"Cerrar",cls:"btn-ghost",id:"cierre_close"});
+  const shiftDate=(n)=>{ const d=new Date(date+'T00:00'); d.setDate(d.getDate()+n); return localISO(d); };
+  openModal("Cierre de día · "+new Date(date+'T00:00').toLocaleDateString('es-CO',{day:'numeric',month:'long',year:'numeric'}),"🧾",body,foot,()=>{
     q('#cierre_close').onclick=closeModal;
     q('#cierre_csv').onclick=()=>exportDayCSV(date);
+    const pv=q('#cierre_prev'); if(pv) pv.onclick=()=>{ closeModal(); openCierre(shiftDate(-1)); };
+    const nx=q('#cierre_next'); if(nx) nx.onclick=()=>{ closeModal(); openCierre(shiftDate(1)); };
     autoBackup(false);           // respaldo local al cerrar el día
     if(syncConfigured()) syncPending(false);  // y sincroniza pendientes
   },"wide");
@@ -1020,7 +1033,18 @@ function settingsNube(p){
     <button class="btn btn-ghost btn-sm" id="n_backup_now">⬇️ Hacer respaldo ahora</button>
     <button class="btn btn-ghost btn-sm" id="n_folder_check">🔎 Ver carpeta</button>
   </div>
-  <p class="page-sub" style="margin-top:10px">Último respaldo local: <strong>${lastBackupText()}</strong></p>`;
+  <p class="page-sub" style="margin-top:10px">Último respaldo local: <strong>${lastBackupText()}</strong></p>
+  <div class="hr"></div>
+  <h2 style="font-size:19px">📊 Excel (LMSTUDIO 2026)</h2>
+  <p class="page-sub">Carga el histórico de tu Excel para ver las estadísticas de días anteriores. Y exporta un <strong>.xlsx</strong> con la misma estructura (pestañas por mes). Si eliges carpeta de respaldo arriba, el <strong>LMSTUDIO-datos.xlsx</strong> se actualiza solo. Total de servicios en el programa: <strong>${DB.serviceLog.length}</strong>.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <button class="btn btn-rose btn-sm" id="n_import">⬆️ Importar histórico desde Excel</button>
+    <button class="btn btn-gold btn-sm" id="n_export_x">⬇️ Exportar a Excel (.xlsx)</button>
+    <button class="btn btn-ghost btn-sm" id="n_mirror">🔄 Actualizar Excel en la carpeta</button>
+  </div>`;
+  p.querySelector('#n_import').onclick=()=>importExcel();
+  p.querySelector('#n_export_x').onclick=()=>exportExcelDownload();
+  p.querySelector('#n_mirror').onclick=()=>mirrorExcelToFolder(true).then(ok=>{ if(!ok) toast("Primero elige carpeta (y necesitas internet)","err"); });
   p.querySelector('#n_save').onclick=()=>{ s.syncUrl=p.querySelector('#n_sync').value.trim(); save(); toast("Enlace guardado","ok"); renderSettingsPanel(p); };
   p.querySelector('#n_test').onclick=()=>{ s.syncUrl=p.querySelector('#n_sync').value.trim(); save(); testSync(); };
   p.querySelector('#n_sync_now').onclick=()=>syncPending(true);
@@ -1354,7 +1378,7 @@ function openClientForm(editId){
       <div class="field col-2"><label class="lab">Notas (opcional)</label><textarea id="cf_notes" rows="2" placeholder="Preferencias, alergias, color favorito, etc.">${existing?esc(existing.notes||''):''}</textarea></div>
     </div>`;
   const foot=[{label:"💾 Guardar clienta",cls:"btn-rose",id:"cf_save"}];
-  if(existing) foot.unshift({label:"🗑️ Eliminar",cls:"btn-danger",id:"cf_del"});
+  if(existing && isAdmin()) foot.unshift({label:"🗑️ Eliminar",cls:"btn-danger",id:"cf_del"});
   openModal(existing?"Editar clienta":"Agregar clienta","💗",body,foot,()=>{
     const av=q('#cf_avatar'), rm=q('#cf_photo_rm');
     function setPhoto(p){ photo=p; av.innerHTML=p?`<img src="${p}" alt="">`:`<span>📷</span>`; rm.style.display=p?'':'none'; }
@@ -1572,6 +1596,7 @@ async function autoBackup(force){
     const content=JSON.stringify(DB,null,2);
     await writeBackupFile(h,"LMStudio-ULTIMO.json",content);          // siempre: el más reciente
     await writeBackupFile(h,"LMStudio-"+todayISO()+".json",content);  // historial: uno por día
+    try{ await mirrorExcelToFolder(false); }catch(e){}                // mantiene el .xlsx sincronizado
     try{ localStorage.setItem("LMS_lastBackup", new Date().toISOString()); }catch(e){}
     if(force) toast("Respaldo guardado en la carpeta ✓","ok");
     return true;
@@ -1579,6 +1604,84 @@ async function autoBackup(force){
 }
 async function forgetBackupFolder(){ await idbSet("backupDir",null); toast("Carpeta olvidada"); if(VIEW==='ajustes') renderAjustes(document.getElementById('main')); }
 function lastBackupText(){ try{ const t=localStorage.getItem("LMS_lastBackup"); return t?new Date(t).toLocaleString("es-CO"):"nunca"; }catch(e){ return "nunca"; } }
+
+/* ============================ EXCEL (.xlsx) ============================ */
+/* Importa el histórico del Excel y mantiene un .xlsx local sincronizado,
+   con la misma estructura (pestañas por mes) que LMSTUDIO 2026. */
+const MESES_X=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+function xlsxReady(){ return typeof XLSX!=='undefined'; }
+function parseAnyDate(v){
+  if(v==null||v==='') return '';
+  if(v instanceof Date) return localISO(v);
+  if(typeof v==='number'){ const d=new Date(Date.UTC(1899,11,30)+v*86400000); return d.toISOString().slice(0,10); }
+  const s=String(v).trim(); const m=s.match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  if(m) return m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0');
+  const d=new Date(s); return isNaN(d)?'':localISO(d);
+}
+function importExcel(){
+  if(!xlsxReady()){ toast("Necesitas internet para leer Excel","err"); return; }
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='.xlsx,.xls';
+  inp.onchange=()=>{ const f=inp.files[0]; if(!f) return; toast("Leyendo Excel…");
+    const rd=new FileReader();
+    rd.onload=()=>{ try{
+      const wb=XLSX.read(new Uint8Array(rd.result),{type:'array',cellDates:true});
+      let added=0, skipped=0; const existing=new Set(DB.serviceLog.map(r=>r.id));
+      MESES_X.forEach(mn=>{ const sh=wb.Sheets[mn]; if(!sh||!sh['!ref']) return;
+        const range=XLSX.utils.decode_range(sh['!ref']); range.s.c=0; range.s.r=7; // desde la columna A, fila 8
+        const aoa=XLSX.utils.sheet_to_json(sh,{header:1,range,raw:true,defval:null});
+        let lastDate='';
+        aoa.forEach((row,idx)=>{
+          const d=parseAnyDate(row[2]); if(d) lastDate=d;   // la fecha solo está en la 1ª fila del día
+          const cliente=(row[4]!=null?String(row[4]):'').trim(); if(!cliente) return;
+          const idExcel=(row[0]!=null&&String(row[0]).trim())?String(row[0]).trim():('x-'+mn+'-'+(8+idx)); // id estable por posición
+          const valor=Number(row[8])||0;
+          const rec={ id:idExcel, date:lastDate, cedula:(row[3]!=null?String(row[3]):''),
+            cliente, celular:(row[5]!=null?String(row[5]):''), servicio:(row[6]!=null?String(row[6]):'').trim(),
+            tipo:(row[7]!=null?String(row[7]):'').trim().toUpperCase(), valor, abono:Number(row[9])||0,
+            aCobrar:(row[10]!=null?Number(row[10]):Math.max(0,valor-(Number(row[9])||0)))||0,
+            quienRealiza:(row[11]!=null?String(row[11]):'').trim(), createdBy:'Excel', ts:Date.now(), synced:true };
+          if(!rec.date||!rec.servicio){ skipped++; return; }
+          if(existing.has(rec.id)){ skipped++; return; } existing.add(rec.id); DB.serviceLog.push(rec); added++;
+        });
+      });
+      save();
+      toast("Importados "+added+" servicios ✓"+(skipped?(" ("+skipped+" repetidos)"):""),"ok");
+      if(VIEW==='ajustes') renderAjustes(document.getElementById('main'));
+    }catch(e){ console.log(e); toast("No se pudo leer el Excel","err"); } };
+    rd.readAsArrayBuffer(f);
+  };
+  inp.click();
+}
+function buildWorkbook(){
+  const wb=XLSX.utils.book_new();
+  const tip=[['QUIEN REALIZA EL SERVICIO','VALOR PARTICIPACION','','','SERVICIO','VALOR X SERVICIO']];
+  const maxLen=Math.max(DB.workers.length,DB.services.length);
+  for(let i=0;i<maxLen;i++){ const w=DB.workers[i], s=DB.services[i];
+    tip.push([w?w.name:'', w?w.participation:'', '','', s?s.name:'', s?s.price:'']); }
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(tip), 'TIPIFICACIONES');
+  MESES_X.forEach((mn,mi)=>{
+    const rows=DB.serviceLog.filter(r=>{ const d=new Date((r.date||'')+'T00:00'); return !isNaN(d)&&d.getMonth()===mi; })
+      .sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+    const aoa=[]; aoa[5]=['','','PAGOS CLIENTE'];
+    aoa[6]=['ID','','FECHA','CEDULA','CLIENTE','CELULAR','SERVICIO','TIPO TRANSFERENCIA','VALOR X SERVICIO','VALOR ABONO','VALOR A COBRAR A CLIENTE','QUIEN REALIZA EL SERVICIO','VALOR CORRESPONDIENTE  (50%)'];
+    rows.forEach((r,i)=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
+      aoa[7+i]=[r.id||'','',r.date,r.cedula||'',r.cliente||'',r.celular||'',r.servicio||'',r.tipo||'',r.valor||0,r.abono||0,r.aCobrar||0,r.quienRealiza||'',Math.round((r.valor||0)*part)]; });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), mn);
+  });
+  return wb;
+}
+function exportExcelDownload(){
+  if(!xlsxReady()){ toast("Necesitas internet para generar Excel","err"); return; }
+  XLSX.writeFile(buildWorkbook(), "LMSTUDIO-datos.xlsx"); toast("Excel descargado ✓","ok");
+}
+async function mirrorExcelToFolder(force){
+  if(!xlsxReady()) return false;
+  const h=await getBackupDir(); if(!h) return false;
+  try{ const buf=XLSX.write(buildWorkbook(),{type:'array',bookType:'xlsx'});
+    await writeBackupFile(h,"LMSTUDIO-datos.xlsx", new Uint8Array(buf));
+    if(force) toast("Excel actualizado en la carpeta ✓","ok"); return true;
+  }catch(e){ if(force) toast("No se pudo escribir el Excel","err"); return false; }
+}
 
 /* ============================ INIT ============================ */
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){

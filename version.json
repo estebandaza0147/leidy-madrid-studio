@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "date": "2026-11-27",
-  "notes": "Cada clienta ahora tiene su historial de citas agendadas, además del de servicios, y botón para agendar una cita desde su ficha."
+  "notes": "Solo la admin puede eliminar y ver estadísticas/días anteriores. Importar el histórico desde Excel y mantener un .xlsx local sincronizado. Cierre de cualquier día para la admin."
 }
