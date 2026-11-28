@@ -340,7 +340,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.9.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.9.2";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -578,7 +578,7 @@ function renderInicio(m){
       <div class="card kpi k1"><div class="lab">💰 Ingresos de hoy</div><div class="val">${COP(ingresos)}</div><div class="sub">${tl.length} servicio(s) registrados</div></div>
       <div class="card kpi k2"><div class="lab">⏳ Pendiente por cobrar</div><div class="val">${COP(porCobrar)}</div><div class="sub">Saldos del día</div></div>
       <div class="card kpi k3"><div class="lab">💵 En efectivo</div><div class="val">${COP(efectivo)}</div><div class="sub">${COP(ingresos-efectivo)} en transferencia</div></div>
-      <div class="card kpi k4"><div class="lab">📅 Citas de hoy</div><div class="val">${citasHoy.length}</div><div class="sub">${citasHoy.filter(a=>!a.abono).length} sin abono</div></div>
+      <div class="card kpi k4" id="kpiCitasHoy" style="cursor:pointer"><div class="lab">📅 Citas de hoy</div><div class="val">${citasHoy.length}</div><div class="sub">${citasHoy.length?'Toca para ver y contactar →':(citasHoy.filter(a=>!a.abono).length+' sin abono')}</div></div>
     </div>
 
     <div class="card pad" style="margin-bottom:22px">
@@ -633,6 +633,7 @@ function renderInicio(m){
   updateSyncBadge();
   document.getElementById('openReservar').onclick=()=>openReservar();
   document.getElementById('goCierre').onclick=()=>openCierre();
+  document.getElementById('kpiCitasHoy').onclick=()=>openDay(todayISO());
   const sg=document.getElementById('setGoal'); if(sg) sg.onclick=()=>{ settingsUnlocked=true; settingsTab='negocio'; setView('ajustes'); };
   mountServiceForm(document.getElementById('svcFormHost'));
   renderTodayTable();
@@ -903,12 +904,22 @@ function renderUpcoming(){
 function openDay(iso){
   const evs=DB.appointments.filter(a=>a.fecha===iso).sort((a,b)=>(a.hora||"").localeCompare(b.hora||""));
   const d=new Date(iso+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
-  const body = evs.length ? `<div class="table-wrap"><table><thead><tr><th>Hora</th><th>Clienta</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th></tr></thead><tbody>${
-    evs.map(a=>`<tr><td>${esc(a.hora)}</td><td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}</td><td>${esc(a.servicio)}</td><td>${esc(a.trabajadora)}</td><td>${a.abono?COP(a.abonoValor):'—'}</td></tr>`).join("")
-  }</tbody></table></div>` : `<div class="empty"><span class="big">🌸</span>Sin citas este día.</div>`;
-  openModal(d,"📅",body,[{label:"＋ Agendar en este día",cls:"btn-rose",id:"day_add"}],()=>{
+  const body = evs.length ? `<div class="table-wrap"><table>
+    <thead><tr><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Contactar</th></tr></thead>
+    <tbody>${evs.map(a=>`<tr>
+      <td><strong>${esc(a.hora)}</strong></td>
+      <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}</td>
+      <td>${a.telefono?esc(a.telefono):'<span style="color:var(--muted)">—</span>'}</td>
+      <td>${esc(a.servicio)||'<span style="color:var(--muted)">—</span>'}</td>
+      <td>${esc(a.trabajadora)||'<span style="color:var(--muted)">—</span>'}</td>
+      <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
+      <td class="num">${a.telefono?`<button class="btn btn-rose btn-sm" data-waday="${a.id}" title="Escribir por WhatsApp">📲 WhatsApp</button>`:'<span style="color:var(--muted);font-size:11px">sin tel.</span>'}</td>
+    </tr>`).join("")}</tbody></table></div>` : `<div class="empty"><span class="big">🌸</span>Sin citas este día.</div>`;
+  openModal(d,"📅",body,[{label:"＋ Agendar en este día",cls:"btn-rose",id:"day_add"},{label:"Cerrar",cls:"btn-ghost",id:"day_x"}],()=>{
+    q('#day_x').onclick=closeModal;
     q('#day_add').onclick=()=>{ closeModal(); openReservar(iso); };
-  });
+    document.querySelectorAll('#modalRoot [data-waday]').forEach(b=>b.onclick=()=>sendReminder(DB.appointments.find(x=>x.id===b.dataset.waday)));
+  },"wide");
 }
 
 /* ============================ CIERRE DE DÍA ============================ */

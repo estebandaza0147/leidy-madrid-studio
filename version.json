@@ -1,5 +1,5 @@
 {
-  "version": "1.9.1",
+  "version": "1.9.2",
   "date": "2026-11-28",
-  "notes": "Arreglo del calendario de la Agenda: ya no se desborda cuando hay muchas citas; columnas de ancho fijo y mejor en pantallas pequenas."
+  "notes": "La tarjeta 'Citas de hoy' ahora es clickeable: muestra las citas con telefono y boton de WhatsApp para contactar."
 }
