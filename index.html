@@ -351,7 +351,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.16.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.16.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -514,6 +514,7 @@ function priceOf(name){ const s=DB.services.find(x=>x.name===name); return s?s.p
 function durationOf(name){ const s=DB.services.find(x=>x.name===name); return s&&s.duration!=null?s.duration:(DEFAULT_DURATIONS[name]||60); }
 function addMinutes(hhmm, mins){ if(!hhmm) return ''; const p=hhmm.split(':'); let t=(+p[0])*60+(+p[1])+(+mins||0); t=((t%1440)+1440)%1440; return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'); }
 function fmtDur(m){ m=+m||0; const h=Math.floor(m/60), mm=m%60; return (h?h+'h':'')+(h&&mm?' ':'')+(mm?mm+'min':'')||'0min'; }
+function horaRange(a){ const h=esc(a.hora||''); return a.horaFin?(h+' – '+esc(a.horaFin)):h; }
 function initials(name){ return (name||"?").trim().split(/\s+/).slice(0,2).map(p=>p[0]).join("").toUpperCase(); }
 function avatarHTML(u){ return u&&u.photo ? `<img src="${u.photo}" alt="">` : `<span>${initials(u?u.name:"?")}</span>`; }
 /* color de la cita: sin abono manda (azul); si abonó, color de la trabajadora */
@@ -698,7 +699,7 @@ function renderTodayCitas(){
   host.innerHTML=`<div class="table-wrap"><table>
     <thead><tr><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Acciones</th></tr></thead>
     <tbody>${evs.map(a=>`<tr>
-      <td><strong>${esc(a.hora)}</strong></td>
+      <td><strong>${horaRange(a)}</strong></td>
       <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}</td>
       <td>${a.telefono?esc(a.telefono):'<span style="color:var(--muted)">—</span>'}</td>
       <td>${esc(a.servicio)||'<span style="color:var(--muted)">—</span>'}</td>
@@ -721,7 +722,7 @@ function renderRemind(list){
   host.innerHTML=`<div class="table-wrap"><table>
     <thead><tr><th>Hora</th><th>Clienta</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Recordar</th></tr></thead>
     <tbody>${list.map(a=>`<tr>
-      <td><strong>${esc(a.hora)}</strong></td>
+      <td><strong>${horaRange(a)}</strong></td>
       <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}</td>
       <td>${esc(a.servicio)}</td><td>${esc(a.trabajadora)}</td>
       <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
@@ -972,7 +973,7 @@ function renderAgenda(m){
     const isToday=iso===todayISO();
     const shown=evs.slice(0,3).map(a=>{
       const col=WORKER_COLOR_HEX[appointmentColor(a)];
-      return `<div class="cal-ev" style="background:${col}" title="${esc(a.hora)} ${esc(a.nombre)} · ${esc(a.servicio)}">${esc(a.hora||'')} ${esc(a.nombre)}</div>`;
+      return `<div class="cal-ev" style="background:${col}" title="${horaRange(a)} · ${esc(a.nombre)} · ${esc(a.servicio)}">${esc(a.hora||'')} ${esc(a.nombre)}</div>`;
     }).join("");
     const more=evs.length>3?`<div class="cal-more">+${evs.length-3} más</div>`:"";
     return `<div class="cal-cell ${other?'other':''} ${isToday?'today':''}" data-date="${iso}">
@@ -1074,7 +1075,7 @@ function renderUpcoming(){
       const col=WORKER_COLOR_HEX[appointmentColor(a)];
       return `<tr>
         <td>${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'})}</td>
-        <td>${esc(a.hora)}</td>
+        <td>${horaRange(a)}</td>
         <td><span class="worker-dot" style="background:${col}"></span><strong>${esc(a.nombre)}</strong>${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}</td>
         <td>${esc(a.servicio)}</td>
         <td>${esc(a.trabajadora)}</td>
@@ -1101,7 +1102,7 @@ function openDay(iso){
     <thead><tr><th>Agendó</th><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Acciones</th></tr></thead>
     <tbody>${evs.map(a=>`<tr>
       <td>${creatorAvatar(a)}</td>
-      <td><strong>${esc(a.hora)}</strong></td>
+      <td><strong>${horaRange(a)}</strong></td>
       <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}</td>
       <td>${a.telefono?esc(a.telefono):'<span style="color:var(--muted)">—</span>'}</td>
       <td>${esc(a.servicio)||'<span style="color:var(--muted)">—</span>'}</td>
