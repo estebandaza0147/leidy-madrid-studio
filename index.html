@@ -347,7 +347,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.11.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.11.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -588,14 +588,8 @@ function renderInicio(m){
       <div class="card kpi k4" id="kpiCitasHoy" style="cursor:pointer"><div class="lab">📅 Citas de hoy</div><div class="val">${citasHoy.length}</div><div class="sub">${citasHoy.length?'Toca para ver y contactar →':(citasHoy.filter(a=>!a.abono).length+' sin abono')}</div></div>
     </div>
 
-    <div class="card pad" style="margin-bottom:22px">
-      <div class="row-between" style="margin-bottom:${goal>0?'12':'0'}px">
-        <h2 style="font-size:19px">🎯 Meta del mes</h2>
-        ${goal>0?`<span class="eyebrow">${COP(monthIncome)} de ${COP(goal)} · ${pct}%</span>`:`<button class="mini-link" id="setGoal">Definir una meta →</button>`}
-      </div>
-      ${goal>0?`<div class="bar-track" style="height:26px"><div class="bar-fill" style="width:${Math.max(3,pct)}%;background:linear-gradient(90deg,var(--gold),var(--terra))">${pct}%</div></div>
-      <p class="page-sub" style="margin:10px 0 0">${pct>=100?'¡Felicitaciones, alcanzaste la meta del mes! 🎉':'Te faltan <strong>'+COP(goal-monthIncome)+'</strong> para la meta.'}</p>`
-      :`<p class="page-sub" style="margin:0">Define una meta de ingresos y verás tu progreso del mes aquí. Llevas <strong>${COP(monthIncome)}</strong> este mes.</p>`}
+    <div style="margin-bottom:22px">
+      <button class="btn btn-gold btn-sm" id="btnMeta">🎯 Meta del mes${goal>0?' · '+pct+'%':''}</button>
     </div>
 
     <div class="hero-cta">
@@ -641,7 +635,7 @@ function renderInicio(m){
   document.getElementById('openReservar').onclick=()=>openReservar();
   document.getElementById('goCierre').onclick=()=>openCierre();
   document.getElementById('kpiCitasHoy').onclick=()=>openDay(todayISO());
-  const sg=document.getElementById('setGoal'); if(sg) sg.onclick=()=>{ settingsUnlocked=true; settingsTab='negocio'; setView('ajustes'); };
+  document.getElementById('btnMeta').onclick=()=>openMeta();
   mountServiceForm(document.getElementById('svcFormHost'));
   renderTodayTable();
   renderRemind(citasManana);
@@ -716,12 +710,34 @@ function mountServiceForm(host){
       createdBy:CURRENT.name, ts:Date.now(), synced:false
     };
     DB.serviceLog.push(rec);
+    upsertClient(cliente, rec.celular);
     save(); toast("Servicio guardado ✓","ok");
     pushService(rec);
     mountServiceForm(host); renderTodayTable(); refreshKpis();
   };
 }
 function refreshKpis(){ if(VIEW==='inicio') renderInicio(document.getElementById('main')); }
+function openMeta(){
+  const monthKey=todayISO().slice(0,7);
+  const monthIncome=DB.serviceLog.filter(r=>(r.date||'').startsWith(monthKey)).reduce((a,r)=>a+(r.valor||0),0);
+  const goal=+DB.settings.monthlyGoal||0; const pct=goal>0?Math.min(100,Math.round(monthIncome/goal*100)):0;
+  const body=`
+    <p class="page-sub">Ingresos de este mes: <strong>${COP(monthIncome)}</strong></p>
+    ${goal>0?`<div class="bar-track" style="height:26px;margin:12px 0"><div class="bar-fill" style="width:${Math.max(3,pct)}%;background:linear-gradient(90deg,var(--gold),var(--terra))">${pct}%</div></div>
+      <p class="page-sub">${pct>=100?'¡Alcanzaste la meta del mes! 🎉':'Te faltan <strong>'+COP(goal-monthIncome)+'</strong> para la meta de '+COP(goal)+'.'}</p>`:''}
+    <div class="field" style="margin-top:16px;max-width:260px"><label class="lab">Meta de ingresos del mes</label><input id="meta_val" type="number" value="${goal||''}" placeholder="Ej: 10000000"></div>`;
+  openModal("Meta del mes","🎯",body,[{label:"💾 Guardar meta",cls:"btn-rose",id:"meta_save"},{label:"Cerrar",cls:"btn-ghost",id:"meta_x"}],()=>{
+    q('#meta_x').onclick=closeModal;
+    q('#meta_save').onclick=()=>{ DB.settings.monthlyGoal=+q('#meta_val').value||0; save(); closeModal(); toast("Meta guardada ✓","ok"); if(VIEW==='inicio') refreshKpis(); };
+  });
+}
+/* Agrega/actualiza la clienta en el directorio (para que aparezca y se encuentre) */
+function upsertClient(name, tel){
+  name=(name||'').trim(); if(!name) return;
+  let c=(DB.clients||[]).find(x=>(x.name||'').trim().toLowerCase()===name.toLowerCase());
+  if(c){ if(tel && !c.tel) c.tel=tel; }
+  else { if(!DB.clients) DB.clients=[]; DB.clients.push({id:uid(),name,tel:tel||'',notes:'',photo:null,ts:Date.now()}); }
+}
 function userByName(name){ return DB.users.find(u=>u.name===name); }
 function creatorAvatar(a){
   const u=userByName(a.createdBy);
@@ -826,7 +842,7 @@ function openReservar(preFecha){
       const ap={ id:uid(), nombre, telefono:q('#r_tel').value.trim(), fecha:q('#r_fecha').value,
         hora:q('#r_hora').value, servicio:svc.value, trabajadora:worker.value, valor:+valor.value||priceOf(svc.value),
         abono, abonoValor:abono?(+abVal.value||0):0, estado:"agendada", createdBy:CURRENT.name, ts:Date.now(), synced:false };
-      DB.appointments.push(ap); save(); closeModal(); toast("Cita agendada ✓","ok");
+      DB.appointments.push(ap); upsertClient(nombre, q('#r_tel').value.trim()); save(); closeModal(); toast("Cita agendada ✓","ok");
       pushAppointment(ap);
       if(VIEW==='agenda') renderAgenda(document.getElementById('main'));
       if(VIEW==='inicio') refreshKpis();

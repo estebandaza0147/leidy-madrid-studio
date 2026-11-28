@@ -1,5 +1,5 @@
 {
-  "version": "1.11.0",
+  "version": "1.11.1",
   "date": "2026-11-28",
-  "notes": "Confirmacion antes de eliminar (citas, servicios, clientas, gastos, usuarios). Editar clientas desde cada fila y desde su ficha (actualiza nombre, telefono, foto y notas)."
+  "notes": "Meta del mes ahora es un boton (modal). Al reservar cita o registrar servicio, la clienta se agrega al directorio y queda disponible en el autocompletar."
 }
