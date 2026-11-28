@@ -11,6 +11,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 /* ============================================================
    LEIDY MADRID STUDIO — Sistema de gestión del centro de estética
@@ -245,6 +246,10 @@ tbody tr:hover{background:#fdf5f1}
 .bar-row .bl{width:150px;font-size:13px;color:var(--charcoal);text-align:right;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar-track{flex:1;background:var(--cream);border-radius:999px;height:22px;overflow:hidden}
 .bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--rose-deep),var(--terra));display:flex;align-items:center;justify-content:flex-end;padding-right:9px;color:#fff;font-size:11px;font-weight:600;min-width:2px;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.stat-h{font-size:16.5px;margin-bottom:14px}
+.chart-box{position:relative;height:262px;width:100%}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.stats-grid .full{grid-column:1/-1}
 
 /* toast */
 #toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:13px 24px;border-radius:999px;font-size:14px;z-index:80;opacity:0;transition:.35s;pointer-events:none;box-shadow:var(--shadow);display:flex;align-items:center;gap:9px}
@@ -328,7 +333,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.5.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.6.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -943,36 +948,117 @@ function openCierre(dateISO){
 }
 
 /* ============================ ESTADÍSTICAS ============================ */
+let STAT_CHARTS=[], statWorker='__all', statFrom='', statTo='', statMode='all';
+const CHART_PAL=['#C68A85','#C16C6B','#C2A06B','#2BA9C9','#9B59B6','#E0796F','#8FB996','#D99CC0','#7FA8B5','#E4CDA6','#B98AA8','#9CAF88'];
+const MES_LBL=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+function chartReady(){ return typeof Chart!=='undefined'; }
+function destroyStatCharts(){ STAT_CHARTS.forEach(c=>{try{c.destroy();}catch(e){}}); STAT_CHARTS=[]; }
+function statFilter(){
+  let rows=DB.serviceLog.slice();
+  if(statWorker!=='__all') rows=rows.filter(r=>r.quienRealiza===statWorker);
+  if(statFrom) rows=rows.filter(r=>(r.date||'')>=statFrom);
+  if(statTo) rows=rows.filter(r=>(r.date||'')<=statTo);
+  return rows;
+}
+function fmtNice(iso){ return iso?new Date(iso+'T00:00').toLocaleDateString('es-CO',{day:'numeric',month:'short',year:'numeric'}):''; }
+function setPreset(k){
+  const t=new Date(); statMode=k;
+  if(k==='all'){ statFrom=''; statTo=''; }
+  else if(k==='today'){ statFrom=statTo=todayISO(); }
+  else if(k==='week'){ const [a,b]=weekRange(t); statFrom=a; statTo=b; }
+  else if(k==='month'){ statFrom=localISO(new Date(t.getFullYear(),t.getMonth(),1)); statTo=localISO(new Date(t.getFullYear(),t.getMonth()+1,0)); }
+  else if(k==='year'){ statFrom=t.getFullYear()+'-01-01'; statTo=t.getFullYear()+'-12-31'; }
+}
 function renderStats(m){
-  const all=DB.serviceLog;
-  const byMonth={};
-  all.forEach(r=>{ const mm=(r.date||"").slice(0,7); byMonth[mm]=(byMonth[mm]||0)+(r.valor||0); });
-  const bySvc={}; all.forEach(r=>{ bySvc[r.servicio]=(bySvc[r.servicio]||0)+(r.valor||0); });
-  const byW={}; all.forEach(r=>{ byW[r.quienRealiza]=(byW[r.quienRealiza]||0)+(r.valor||0); });
-  const topSvc=Object.entries(bySvc).sort((a,b)=>b[1]-a[1]).slice(0,8);
-  const totalIngreso=all.reduce((a,r)=>a+(r.valor||0),0);
-  const totalGasto=DB.gastos.reduce((a,g)=>a+(g.valor||0),0);
-  function bars(obj, fmt){ const max=Math.max(1,...Object.values(obj).map(v=>typeof v==='number'?v:v));
-    return Object.entries(obj).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="bar-row"><div class="bl">${esc(k||'—')}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.max(3,v/max*100)}%">${fmt(v)}</div></div></div>`).join(""); }
+  destroyStatCharts();
+  const rows=statFilter();
+  const totalIngreso=rows.reduce((a,r)=>a+(r.valor||0),0);
+  const nSvc=rows.length, ticket=nSvc?totalIngreso/nSvc:0;
+  const comision=rows.reduce((a,r)=>{const w=workerByName(r.quienRealiza);return a+(r.valor||0)*(w?w.participation:0);},0);
+  const clientas=new Set(rows.map(r=>(r.cliente||'').trim().toLowerCase()).filter(Boolean)).size;
+  const abonos=rows.reduce((a,r)=>a+(r.abono||0),0);
+  const workerOpts=['<option value="__all">👩‍🎨 Todas las trabajadoras</option>'].concat(DB.workers.map(w=>`<option value="${esc(w.name)}" ${statWorker===w.name?'selected':''}>${esc(w.name)}</option>`)).join('');
+  const presets=[['all','Todo'],['today','Hoy'],['week','Semana'],['month','Mes'],['year','Año'],['custom','Personalizado']];
+  const rangeTxt = (!statFrom&&!statTo)?'Todo el historial':(statFrom===statTo?('Día: '+fmtNice(statFrom)):((statFrom?fmtNice(statFrom):'inicio')+'  →  '+(statTo?fmtNice(statTo):'hoy')));
   m.innerHTML=`<div class="view">
     <div class="eyebrow">Estadísticas</div>
     <h1 class="page-title">Resumen del negocio</h1>
-    <p class="page-sub">Basado en ${all.length} servicios registrados en el programa.</p>
+    <p class="page-sub">Filtra por trabajadora y por día o rango de días. ${chartReady()?'':'<strong style="color:var(--warn)">Conéctate a internet para ver los gráficos.</strong>'}</p>
+    <div class="card pad" style="margin-bottom:22px">
+      <div class="form-grid" style="gap:12px">
+        <div class="field"><label class="lab">Trabajadora</label><select id="st_worker">${workerOpts}</select></div>
+        <div class="field"><label class="lab">📅 Desde</label><input type="date" id="st_from" value="${statFrom}"></div>
+        <div class="field"><label class="lab">📅 Hasta</label><input type="date" id="st_to" value="${statTo}"></div>
+      </div>
+      <div class="chips" style="margin-top:14px">${presets.map(([k,l])=>`<button class="chip ${statMode===k?'on':''}" data-preset="${k}">${l}</button>`).join('')}</div>
+      <div class="color-preview" style="margin-top:12px"><span style="font-size:18px">🗓️</span> <strong>${rangeTxt}</strong> · ${nSvc} servicio(s)${statWorker!=='__all'?' · '+esc(statWorker):''}</div>
+    </div>
     <div class="grid kpis">
-      <div class="card kpi k1"><div class="lab">Ingreso acumulado</div><div class="val">${COP(totalIngreso)}</div></div>
-      <div class="card kpi k2"><div class="lab">Gastos acumulados</div><div class="val">${COP(totalGasto)}</div></div>
-      <div class="card kpi k3"><div class="lab">Utilidad estimada</div><div class="val">${COP(totalIngreso-totalGasto)}</div></div>
-      <div class="card kpi k4"><div class="lab">Ticket promedio</div><div class="val">${COP(all.length?totalIngreso/all.length:0)}</div></div>
+      <div class="card kpi k1"><div class="lab">💰 Ingreso</div><div class="val">${COP(totalIngreso)}</div><div class="sub">${nSvc} servicios</div></div>
+      <div class="card kpi k2"><div class="lab">🎟️ Ticket promedio</div><div class="val">${COP(ticket)}</div></div>
+      <div class="card kpi k3"><div class="lab">👛 Le corresponde</div><div class="val">${COP(comision)}</div><div class="sub">según participación</div></div>
+      <div class="card kpi k4"><div class="lab">💗 Clientas</div><div class="val">${clientas}</div><div class="sub">${COP(abonos)} en abonos</div></div>
     </div>
-    <div class="grid" style="grid-template-columns:1fr 1fr">
-      <div class="card pad"><h2 style="font-size:18px;margin-bottom:16px">Ingresos por trabajadora</h2>${Object.keys(byW).length?bars(byW,COP):'<div class="empty">Sin datos aún</div>'}</div>
-      <div class="card pad"><h2 style="font-size:18px;margin-bottom:16px">Ingresos por mes</h2>${Object.keys(byMonth).length?bars(byMonth,COP):'<div class="empty">Sin datos aún</div>'}</div>
-    </div>
-    <div class="card pad section-gap"><h2 style="font-size:18px;margin-bottom:16px">Servicios que más venden</h2>${topSvc.length?bars(Object.fromEntries(topSvc),COP):'<div class="empty">Sin datos aún</div>'}</div>
+    ${nSvc?`<div class="stats-grid">
+      <div class="card pad"><h2 class="stat-h">📈 Evolución de ingresos</h2><div class="chart-box"><canvas id="ch_time"></canvas></div></div>
+      <div class="card pad"><h2 class="stat-h">${statWorker==='__all'?'👩‍🎨 Ingresos por trabajadora':'💅 Servicios de '+esc(statWorker.split(' ')[0])}</h2><div class="chart-box"><canvas id="ch_worker"></canvas></div></div>
+      <div class="card pad"><h2 class="stat-h">🧁 Mezcla de servicios</h2><div class="chart-box"><canvas id="ch_svc"></canvas></div></div>
+      <div class="card pad"><h2 class="stat-h">💵 Efectivo vs Transferencia</h2><div class="chart-box"><canvas id="ch_pay"></canvas></div></div>
+      <div class="card pad full"><h2 class="stat-h">📅 Días más fuertes de la semana</h2><div class="chart-box" style="height:210px"><canvas id="ch_dow"></canvas></div></div>
+    </div>`:`<div class="card pad"><div class="empty"><span class="big">📊</span>Sin servicios en este filtro. Cambia la trabajadora o el rango de fechas.</div></div>`}
     <div class="card pad section-gap"><h2 style="font-size:18px;margin-bottom:4px">💰 Comisiones a pagar</h2><p class="page-sub">Cuánto le corresponde a cada trabajadora según su participación.</p><div id="comHost"></div></div>
   </div>`;
+  const reload=()=>renderStats(m);
+  document.getElementById('st_worker').onchange=e=>{ statWorker=e.target.value; reload(); };
+  document.getElementById('st_from').onchange=e=>{ statFrom=e.target.value; statMode='custom'; reload(); };
+  document.getElementById('st_to').onchange=e=>{ statTo=e.target.value; statMode='custom'; reload(); };
+  m.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{ if(b.dataset.preset==='custom'){ statMode='custom'; } else setPreset(b.dataset.preset); reload(); });
   renderComisiones(document.getElementById('comHost'),'semana');
+  if(chartReady() && nSvc) drawStatCharts(rows);
 }
+function mkChart(id,cfg){ const el=document.getElementById(id); if(!el) return;
+  cfg.options=cfg.options||{}; cfg.options.animation={duration:950,easing:'easeOutQuart'};
+  cfg.options.plugins=cfg.options.plugins||{};
+  STAT_CHARTS.push(new Chart(el.getContext('2d'),cfg)); }
+function gradFill(hex){ return (c)=>{ const a=c.chart.chartArea; if(!a) return hex+'44'; const g=c.chart.ctx.createLinearGradient(0,a.top,0,a.bottom); g.addColorStop(0,hex+'88'); g.addColorStop(1,hex+'06'); return g; }; }
+function drawStatCharts(rows){
+  Chart.defaults.font.family="'Jost','Segoe UI',sans-serif";
+  Chart.defaults.color='#6b5b54';
+  const money=v=>'$ '+Math.round(v).toLocaleString('es-CO');
+  const grid={color:'#f1e3db'};
+  // 1) Evolución temporal
+  let tl=[], td=[];
+  const perDay = statFrom && statTo && statFrom.slice(0,7)===statTo.slice(0,7);
+  if(perDay){ const g={}; rows.forEach(r=>{const d=(r.date||'').slice(8,10); if(d)g[d]=(g[d]||0)+(r.valor||0);});
+    const y=+statFrom.slice(0,4), mo=+statFrom.slice(5,7); const dmax=new Date(y,mo,0).getDate();
+    for(let d=1;d<=dmax;d++){ const k=String(d).padStart(2,'0'); tl.push(d); td.push(g[k]||0); } }
+  else { const g={}; rows.forEach(r=>{const k=(r.date||'').slice(0,7); if(k)g[k]=(g[k]||0)+(r.valor||0);});
+    const keys=Object.keys(g).sort(); tl=keys.map(k=>{const p=k.split('-');return MES_LBL[+p[1]-1]+' '+p[0].slice(2);}); td=keys.map(k=>g[k]); }
+  mkChart('ch_time',{type:'line',data:{labels:tl,datasets:[{data:td,borderColor:'#C16C6B',backgroundColor:gradFill('#C68A85'),fill:true,tension:.38,borderWidth:2.6,pointRadius:tl.length>24?0:4,pointBackgroundColor:'#C16C6B',pointHoverRadius:6}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>money(c.parsed.y)}}},scales:{y:{ticks:{callback:money},grid},x:{grid:{display:false}}}}});
+  // 2) Trabajadora o servicios
+  let bl,bd;
+  if(statWorker==='__all'){ const g={}; rows.forEach(r=>{g[r.quienRealiza]=(g[r.quienRealiza]||0)+(r.valor||0);}); const e=Object.entries(g).sort((a,b)=>b[1]-a[1]); bl=e.map(x=>x[0]||'—'); bd=e.map(x=>x[1]); }
+  else { const g={}; rows.forEach(r=>{g[r.servicio]=(g[r.servicio]||0)+(r.valor||0);}); const e=Object.entries(g).sort((a,b)=>b[1]-a[1]).slice(0,9); bl=e.map(x=>x[0]); bd=e.map(x=>x[1]); }
+  mkChart('ch_worker',{type:'bar',data:{labels:bl,datasets:[{data:bd,backgroundColor:CHART_PAL,borderRadius:7,maxBarThickness:42}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>money(c.parsed.x)}}},scales:{x:{ticks:{callback:money},grid},y:{grid:{display:false}}}}});
+  // 3) Mezcla de servicios (top6 + otros)
+  const gs={}; rows.forEach(r=>{gs[r.servicio]=(gs[r.servicio]||0)+(r.valor||0);});
+  const es=Object.entries(gs).sort((a,b)=>b[1]-a[1]); const top=es.slice(0,6); const otros=es.slice(6).reduce((a,x)=>a+x[1],0);
+  mkChart('ch_svc',{type:'doughnut',data:{labels:top.map(x=>x[0]).concat(otros>0?['Otros']:[]),datasets:[{data:top.map(x=>x[1]).concat(otros>0?[otros]:[]),backgroundColor:CHART_PAL,borderWidth:2,borderColor:'#fff',hoverOffset:8}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'56%',plugins:{legend:{position:'right',labels:{boxWidth:11,font:{size:10.5},padding:8}},tooltip:{callbacks:{label:c=>c.label+': '+money(c.parsed)}}}}});
+  // 4) Efectivo vs Transferencia
+  const ef=rows.filter(r=>r.tipo==='EFECTIVO').reduce((a,r)=>a+(r.valor||0),0);
+  const tr=rows.filter(r=>r.tipo==='TRANSFERENCIA').reduce((a,r)=>a+(r.valor||0),0);
+  const otroP=totalOf(rows)-ef-tr;
+  mkChart('ch_pay',{type:'doughnut',data:{labels:['Efectivo','Transferencia'].concat(otroP>0?['Otro']:[]),datasets:[{data:[ef,tr].concat(otroP>0?[otroP]:[]),backgroundColor:['#8FB996','#7FA8B5','#C2A06B'],borderWidth:2,borderColor:'#fff',hoverOffset:8}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'56%',plugins:{legend:{position:'right',labels:{boxWidth:11,font:{size:11},padding:10}},tooltip:{callbacks:{label:c=>c.label+': '+money(c.parsed)}}}}});
+  // 5) Días de la semana
+  const dow=[0,0,0,0,0,0,0]; rows.forEach(r=>{const d=new Date((r.date||'')+'T00:00'); if(!isNaN(d)) dow[(d.getDay()+6)%7]+=r.valor||0;});
+  mkChart('ch_dow',{type:'bar',data:{labels:['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'],datasets:[{data:dow,backgroundColor:'#C68A85',borderRadius:8,maxBarThickness:64}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>money(c.parsed.y)}}},scales:{y:{ticks:{callback:money},grid},x:{grid:{display:false}}}}});
+}
+function totalOf(rows){ return rows.reduce((a,r)=>a+(r.valor||0),0); }
 
 /* ============================ AJUSTES ============================ */
 let settingsUnlocked=false, settingsTab="usuarios";
