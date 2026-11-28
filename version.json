@@ -1,5 +1,5 @@
 {
-  "version": "1.10.0",
+  "version": "1.10.1",
   "date": "2026-11-28",
-  "notes": "Foto de quien agendo cada cita (en la ventana del dia), cliente por nombre o celular con autocompletar (sin cedula) y filtro 'Ayer' en estadisticas."
+  "notes": "Editar citas desde Proximas citas y desde la ventana del dia; eliminar citas (solo admin) desde la ventana del dia."
 }

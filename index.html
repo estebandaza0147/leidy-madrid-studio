@@ -347,7 +347,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.10.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.10.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -906,6 +906,53 @@ function renderAgenda(m){
   m.querySelectorAll('.cal-cell').forEach(c=>c.onclick=()=>openDay(c.dataset.date));
   renderUpcoming();
 }
+function openEditAppointment(id){
+  const ap=DB.appointments.find(x=>x.id===id); if(!ap) return;
+  let abono=!!ap.abono;
+  const body=`
+    <div class="form-grid">
+      <div class="field col-2"><label class="lab">Nombre y apellido</label><input id="e_nombre" value="${esc(ap.nombre||'')}"></div>
+      <div class="field"><label class="lab">Teléfono</label><input id="e_tel" value="${esc(ap.telefono||'')}"></div>
+      <div class="field"><label class="lab">Fecha</label><input type="date" id="e_fecha" value="${ap.fecha||''}"></div>
+      <div class="field"><label class="lab">Hora</label><input type="time" id="e_hora" value="${ap.hora||'09:00'}"></div>
+      <div class="field"><label class="lab">Trabajadora</label><select id="e_worker">${workerOptions(ap.trabajadora)}</select></div>
+      <div class="field col-2"><label class="lab">Servicio</label><select id="e_svc">${serviceOptions(ap.servicio)}</select></div>
+      <div class="field"><label class="lab">Valor</label><input id="e_valor" type="number" value="${ap.valor||0}"></div>
+    </div>
+    <div class="hr"></div>
+    <label class="lab">¿Abonó la cita?</label>
+    <div class="chips" style="margin-top:8px">
+      <button type="button" class="chip" id="eab_no">No ha abonado</button>
+      <button type="button" class="chip" id="eab_si">Sí abonó</button>
+    </div>
+    <div class="field" id="eabonoWrap" style="margin-top:12px;max-width:240px"><label class="lab">¿Con cuánto?</label><input id="e_abonoVal" type="number" value="${ap.abonoValor||0}"></div>
+    <div class="color-preview" id="ecolorPrev"></div>`;
+  const foot=[{label:"💾 Guardar cambios",cls:"btn-rose",id:"e_save"}];
+  if(isAdmin()) foot.unshift({label:"🗑️ Eliminar",cls:"btn-danger",id:"e_del"});
+  foot.push({label:"Cerrar",cls:"btn-ghost",id:"e_x"});
+  openModal("Editar cita","✏️",body,foot,()=>{
+    const svc=q('#e_svc'),valor=q('#e_valor'),worker=q('#e_worker'),abNo=q('#eab_no'),abSi=q('#eab_si'),abWrap=q('#eabonoWrap'),abVal=q('#e_abonoVal'),prev=q('#ecolorPrev');
+    svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); };
+    function updatePrev(){
+      const col=!abono?'peacock':((workerByName(worker.value)||{}).color||'flamingo');
+      const names={peacock:'Azul · sin abono',flamingo:'Flamingo',grape:'Uva'};
+      prev.innerHTML=`<div class="color-swatch" style="background:${WORKER_COLOR_HEX[col]}"></div><div><strong>Color en el calendario:</strong> ${names[col]||col}${worker.value?(' · '+esc(worker.value)):''}</div>`;
+    }
+    function setAbono(v){ abono=v; abSi.classList.toggle('on',v);abSi.classList.toggle('abono-si',v);abNo.classList.toggle('on',!v);abNo.classList.toggle('abono-no',!v);abWrap.style.display=v?'flex':'none';updatePrev(); }
+    abSi.onclick=()=>setAbono(true);abNo.onclick=()=>setAbono(false);worker.onchange=updatePrev;
+    setAbono(abono);
+    q('#e_x').onclick=closeModal;
+    q('#e_save').onclick=()=>{
+      const nombre=q('#e_nombre').value.trim(); if(!nombre){ toast("Escribe el nombre","err"); return; }
+      ap.nombre=nombre; ap.telefono=q('#e_tel').value.trim(); ap.fecha=q('#e_fecha').value||ap.fecha;
+      ap.hora=q('#e_hora').value||ap.hora; ap.trabajadora=worker.value; ap.servicio=svc.value||ap.servicio;
+      ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; if(ap.calColor) delete ap.calColor;
+      save(); closeModal(); toast("Cita actualizada ✓","ok");
+      if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
+    };
+    const del=q('#e_del'); if(del) del.onclick=()=>{ DB.appointments=DB.appointments.filter(x=>x.id!==ap.id); save(); closeModal(); toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); };
+  },"wide");
+}
 function renderUpcoming(){
   const host=document.getElementById('upcoming'); if(!host) return;
   const up=DB.appointments.filter(a=>a.fecha>=todayISO()).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora)).slice(0,12);
@@ -921,8 +968,9 @@ function renderUpcoming(){
         <td>${esc(a.servicio)}</td>
         <td>${esc(a.trabajadora)}</td>
         <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
-        <td class="num"><button class="btn btn-ghost btn-sm" data-wa="${a.id}">📲</button>${isAdmin()?` <button class="btn btn-danger btn-sm" data-delap="${a.id}">✕</button>`:''}</td>
+        <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-editap="${a.id}" title="Editar">✏️</button> <button class="btn btn-ghost btn-sm" data-wa="${a.id}" title="WhatsApp">📲</button>${isAdmin()?` <button class="btn btn-danger btn-sm" data-delap="${a.id}">✕</button>`:''}</td>
       </tr>`;}).join("")}</tbody></table></div>`;
+  host.querySelectorAll('[data-editap]').forEach(b=>b.onclick=()=>openEditAppointment(b.dataset.editap));
   host.querySelectorAll('[data-delap]').forEach(b=>b.onclick=()=>{
     if(!isAdmin()){ toast("Solo la administradora puede eliminar citas","err"); return; }
     DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); renderAgenda(document.getElementById('main')); toast("Cita eliminada");
@@ -937,7 +985,7 @@ function openDay(iso){
   const evs=DB.appointments.filter(a=>a.fecha===iso).sort((a,b)=>(a.hora||"").localeCompare(b.hora||""));
   const d=new Date(iso+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
   const body = evs.length ? `<div class="table-wrap"><table>
-    <thead><tr><th>Agendó</th><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Contactar</th></tr></thead>
+    <thead><tr><th>Agendó</th><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Acciones</th></tr></thead>
     <tbody>${evs.map(a=>`<tr>
       <td>${creatorAvatar(a)}</td>
       <td><strong>${esc(a.hora)}</strong></td>
@@ -946,12 +994,18 @@ function openDay(iso){
       <td>${esc(a.servicio)||'<span style="color:var(--muted)">—</span>'}</td>
       <td>${esc(a.trabajadora)||'<span style="color:var(--muted)">—</span>'}</td>
       <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
-      <td class="num">${a.telefono?`<button class="btn btn-rose btn-sm" data-waday="${a.id}" title="Escribir por WhatsApp">📲 WhatsApp</button>`:'<span style="color:var(--muted);font-size:11px">sin tel.</span>'}</td>
+      <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-editday="${a.id}" title="Editar">✏️</button>${a.telefono?` <button class="btn btn-rose btn-sm" data-waday="${a.id}" title="WhatsApp">📲</button>`:''}${isAdmin()?` <button class="btn btn-danger btn-sm" data-delday="${a.id}" title="Eliminar">✕</button>`:''}</td>
     </tr>`).join("")}</tbody></table></div>` : `<div class="empty"><span class="big">🌸</span>Sin citas este día.</div>`;
   openModal(d,"📅",body,[{label:"＋ Agendar en este día",cls:"btn-rose",id:"day_add"},{label:"Cerrar",cls:"btn-ghost",id:"day_x"}],()=>{
     q('#day_x').onclick=closeModal;
     q('#day_add').onclick=()=>{ closeModal(); openReservar(iso); };
     document.querySelectorAll('#modalRoot [data-waday]').forEach(b=>b.onclick=()=>sendReminder(DB.appointments.find(x=>x.id===b.dataset.waday)));
+    document.querySelectorAll('#modalRoot [data-editday]').forEach(b=>b.onclick=()=>{ closeModal(); openEditAppointment(b.dataset.editday); });
+    document.querySelectorAll('#modalRoot [data-delday]').forEach(b=>b.onclick=()=>{
+      if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
+      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delday); save(); closeModal();
+      toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
+    });
   },"wide");
 }
 
