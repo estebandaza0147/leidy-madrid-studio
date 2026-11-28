@@ -351,7 +351,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.12.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.13.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -469,8 +469,24 @@ function save(){ try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){ 
 /* ---------- helpers ---------- */
 const COP = n => "$ "+ (Math.round(n||0)).toLocaleString("es-CO");
 const esc = s => (s==null?"":String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const WORKER_COLORS = {peacock:"var(--peacock)", flamingo:"var(--flamingo)", grape:"var(--grape)"};
-const WORKER_COLOR_HEX = {peacock:"#2BA9C9", flamingo:"#E0796F", grape:"#9B59B6"};
+/* Paleta de colores (coinciden con los de Google Calendar: key, nombre, hex, colorId) */
+const WORKER_COLOR_DEFS = [
+  {key:"flamingo",  label:"Flamingo (rosa)",  hex:"#E0796F", gcal:"4"},
+  {key:"grape",     label:"Uva (morado)",     hex:"#9B59B6", gcal:"3"},
+  {key:"peacock",   label:"Azul (peacock)",   hex:"#2BA9C9", gcal:"7"},
+  {key:"lavender",  label:"Lavanda",          hex:"#7C83D3", gcal:"1"},
+  {key:"sage",      label:"Verde salvia",     hex:"#5FB98E", gcal:"2"},
+  {key:"banana",    label:"Amarillo",         hex:"#E0B23B", gcal:"5"},
+  {key:"tangerine", label:"Naranja",          hex:"#E8743B", gcal:"6"},
+  {key:"graphite",  label:"Gris",             hex:"#7D7D7D", gcal:"8"},
+  {key:"blueberry", label:"Azul oscuro",      hex:"#4C5BB0", gcal:"9"},
+  {key:"basil",     label:"Verde oscuro",     hex:"#2E8B57", gcal:"10"},
+  {key:"tomato",    label:"Rojo",             hex:"#D45B4E", gcal:"11"}
+];
+const WORKER_COLOR_HEX = {}; const WORKER_GCAL = {};
+WORKER_COLOR_DEFS.forEach(c=>{ WORKER_COLOR_HEX[c.key]=c.hex; WORKER_GCAL[c.key]=c.gcal; });
+const WORKER_COLORS = WORKER_COLOR_HEX; // compatibilidad
+function colorLabel(key){ const d=WORKER_COLOR_DEFS.find(c=>c.key===key); return d?d.label:(key||''); }
 function workerByName(n){ return DB.workers.find(w=>w.name===n); }
 function priceOf(name){ const s=DB.services.find(x=>x.name===name); return s?s.price:0; }
 function initials(name){ return (name||"?").trim().split(/\s+/).slice(0,2).map(p=>p[0]).join("").toUpperCase(); }
@@ -878,12 +894,8 @@ function openReservar(preFecha){
     svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); };
     function updatePrev(){
       const col = !abono ? "peacock" : ((workerByName(worker.value)||{}).color||"flamingo");
-      const names={peacock:"Azul · Sin abono",flamingo:"Flamingo · Leidy M",grape:"Uva · Valentina"};
-      let label = !abono ? "Azul (Peacock) — pendiente de abono"
-                 : (col==="flamingo"?"Flamingo — "+(worker.value||"trabajadora")
-                   : col==="grape"?"Uva (Grape) — "+(worker.value||"trabajadora")
-                   : "Azul (Peacock) — "+(worker.value||"trabajadora"));
-      prev.innerHTML=`<div class="color-swatch" style="background:${WORKER_COLOR_HEX[col]}"></div><div><strong>Color en el calendario:</strong> ${label}</div>`;
+      const label = !abono ? "Sin abono (azul)" : (colorLabel(col)+(worker.value?(" · "+worker.value):""));
+      prev.innerHTML=`<div class="color-swatch" style="background:${WORKER_COLOR_HEX[col]}"></div><div><strong>Color en el calendario:</strong> ${esc(label)}</div>`;
     }
     function setAbono(v){ abono=v; abSi.classList.toggle('on',v); abSi.classList.toggle('abono-si',v);
       abNo.classList.toggle('on',!v); abNo.classList.toggle('abono-no',!v); abWrap.style.display=v?'':'none'; updatePrev(); }
@@ -962,9 +974,8 @@ function renderAgenda(m){
       </div>
       <div class="cal-grid">${dow.map(d=>`<div class="cal-dow">${d}</div>`).join("")}${cells}</div>
       <div class="legend">
-        <span><i style="background:var(--peacock)"></i> Sin abono (Azul)</span>
-        <span><i style="background:var(--flamingo)"></i> Leidy M (Flamingo)</span>
-        <span><i style="background:var(--grape)"></i> Valentina (Uva)</span>
+        <span><i style="background:${WORKER_COLOR_HEX.peacock}"></i> Sin abono</span>
+        ${DB.workers.map(w=>`<span><i style="background:${WORKER_COLOR_HEX[w.color]||'#ccc'}"></i> ${esc(w.name)}</span>`).join("")}
       </div>
     </div>
     <div class="card pad section-gap">
@@ -1012,8 +1023,7 @@ function openEditAppointment(id){
     svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); };
     function updatePrev(){
       const col=!abono?'peacock':((workerByName(worker.value)||{}).color||'flamingo');
-      const names={peacock:'Azul · sin abono',flamingo:'Flamingo',grape:'Uva'};
-      prev.innerHTML=`<div class="color-swatch" style="background:${WORKER_COLOR_HEX[col]}"></div><div><strong>Color en el calendario:</strong> ${names[col]||col}${worker.value?(' · '+esc(worker.value)):''}</div>`;
+      prev.innerHTML=`<div class="color-swatch" style="background:${WORKER_COLOR_HEX[col]}"></div><div><strong>Color en el calendario:</strong> ${esc(!abono?'Sin abono (azul)':colorLabel(col))}${worker.value?(' · '+esc(worker.value)):''}</div>`;
     }
     function setAbono(v){ abono=v; abSi.classList.toggle('on',v);abSi.classList.toggle('abono-si',v);abNo.classList.toggle('on',!v);abNo.classList.toggle('abono-no',!v);abWrap.style.display=v?'':'none';updatePrev(); }
     abSi.onclick=()=>setAbono(true);abNo.onclick=()=>setAbono(false);worker.onchange=updatePrev;
@@ -1495,11 +1505,7 @@ function settingsTrabajadoras(p){
       <span class="worker-dot" style="width:16px;height:16px;background:${WORKER_COLOR_HEX[w.color]||'#ccc'}"></span>
       <input class="grow" value="${esc(w.name)}" data-wn="${i}">
       <input class="w-small" type="number" step="5" value="${Math.round(w.participation*100)}" data-wp="${i}" title="% participación"> <span style="font-size:13px;color:var(--muted)">%</span>
-      <select data-wc="${i}">
-        <option value="flamingo" ${w.color==='flamingo'?'selected':''}>Flamingo (rosa)</option>
-        <option value="grape" ${w.color==='grape'?'selected':''}>Uva (morado)</option>
-        <option value="peacock" ${w.color==='peacock'?'selected':''}>Azul (peacock)</option>
-      </select>
+      <select data-wc="${i}">${WORKER_COLOR_DEFS.map(c=>`<option value="${c.key}" ${w.color===c.key?'selected':''}>${c.label}</option>`).join("")}</select>
       <button class="btn btn-danger btn-sm" data-wd="${i}">✕</button></div>`).join("");
     list.querySelectorAll('[data-wn]').forEach(i=>i.onchange=()=>{ DB.workers[+i.dataset.wn].name=i.value; save(); });
     list.querySelectorAll('[data-wp]').forEach(i=>i.onchange=()=>{ DB.workers[+i.dataset.wp].participation=(+i.value||0)/100; save(); });
@@ -1906,7 +1912,7 @@ function gasPost(payload){
 }
 function svcPayload(r){ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
   return {action:"service",record:Object.assign({},r,{valorCorresp:Math.round((r.valor||0)*part)})}; }
-function apPayload(a){ return {action:"appointment",record:Object.assign({},a,{color:appointmentColor(a)})}; }
+function apPayload(a){ const col=appointmentColor(a); return {action:"appointment",record:Object.assign({},a,{color:col,colorId:WORKER_GCAL[col]||'7'})}; }
 function pushService(r){ if(!syncEnabled())return; gasPost(svcPayload(r)).then(()=>{ r.synced=true; save(); updateSyncBadge(); }).catch(()=>{}); }
 function pushAppointment(a){ if(!syncEnabled())return; gasPost(apPayload(a)).then(()=>{ a.synced=true; save(); updateSyncBadge(); }).catch(()=>{}); }
 function pendingCount(){ return DB.serviceLog.filter(r=>!r.synced).length + DB.appointments.filter(a=>!a.synced).length; }

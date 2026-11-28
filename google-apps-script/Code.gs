@@ -184,7 +184,8 @@ function crearCita(a){
              '\nAbono: ' + (a.abono ? a.abonoValor : 'NO HA ABONADO') +
              '\nAgendado en Leidy Madrid Studio';
   var ev = cal.createEvent(titulo, ini, fin, {description: desc});
-  var color = (a.color === 'flamingo') ? '4'
+  var color = a.colorId ? String(a.colorId)
+            : (a.color === 'flamingo') ? '4'
             : (a.color === 'grape')    ? '3'
             : '7'; // peacock / sin abono
   ev.setColor(color);
