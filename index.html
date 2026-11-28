@@ -351,7 +351,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.14.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.15.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -584,7 +584,9 @@ function renderInicio(m){
   const tl=todayLog();
   const ingresos=tl.reduce((a,r)=>a+(r.valor||0),0);
   const porCobrar=tl.reduce((a,r)=>a+(r.aCobrar||0),0);
-  const cobrado=tl.reduce((a,r)=>a+(r.abono||0),0);   // lo que ya se recibió (abonos)
+  const abonosServ=tl.reduce((a,r)=>a+(r.abono||0),0);
+  const abonosCitas=DB.appointments.filter(a=>a.fecha===todayISO()&&a.abono).reduce((s,a)=>s+(a.abonoValor||0),0);
+  const abonos=abonosServ+abonosCitas;   // abonos de servicios + de citas (los de no-show quedan registrados)
   const efectivo=tl.filter(r=>r.tipo==='EFECTIVO').reduce((a,r)=>a+(r.valor||0),0);
   const transfer=tl.filter(r=>r.tipo==='TRANSFERENCIA').reduce((a,r)=>a+(r.valor||0),0);
   const citasHoy=DB.appointments.filter(a=>a.fecha===todayISO());
@@ -606,7 +608,7 @@ function renderInicio(m){
 
     <div class="grid kpis">
       <div class="card kpi k1"><div class="lab">💰 Ingresos de hoy</div><div class="val">${COP(ingresos)}</div><div class="sub">${tl.length} servicio(s) registrados</div></div>
-      <div class="card kpi k2"><div class="lab">✅ Cobrado</div><div class="val">${COP(cobrado)}</div><div class="sub">${porCobrar>0?COP(porCobrar)+' pendiente':'Todo cobrado'}</div></div>
+      <div class="card kpi k2"><div class="lab">💵 Abonos</div><div class="val">${COP(abonos)}</div><div class="sub">citas y servicios de hoy</div></div>
       <div class="card kpi k3"><div class="lab">💵 En efectivo</div><div class="val">${COP(efectivo)}</div></div>
       <div class="card kpi k5"><div class="lab">🏦 En transferencia</div><div class="val">${COP(transfer)}</div></div>
       <div class="card kpi k4" id="kpiCitasHoy" style="cursor:pointer"><div class="lab">📅 Citas de hoy</div><div class="val">${citasHoy.length}</div><div class="sub">${citasHoy.length?'Toca para ver y contactar →':(citasHoy.filter(a=>!a.abono).length+' sin abono')}</div></div>
@@ -735,8 +737,8 @@ function mountServiceForm(host, onSaved){
   host.innerHTML=`
   <div class="form-grid" style="margin-top:14px">
     <div class="field"><label class="lab">Fecha</label><input type="date" id="f_date" value="${todayISO()}"></div>
-    <div class="field col-2" style="position:relative"><label class="lab">Cliente (nombre o celular)</label><input id="f_cliente" autocomplete="off" placeholder="Escribe el nombre o celular…"><div id="f_cliente_ac" class="autocomplete-list hidden"></div></div>
-    <div class="field"><label class="lab">Celular</label><input id="f_cel" placeholder="Opcional"></div>
+    <div class="field col-2" style="position:relative"><label class="lab">Cliente (nombre o celular)</label><input id="f_cliente" autocomplete="off" placeholder="Busca o escribe el nombre…"><div id="f_cliente_ac" class="autocomplete-list hidden"></div></div>
+    <div class="field" style="position:relative"><label class="lab">Celular</label><input id="f_cel" autocomplete="off" placeholder="Busca por teléfono…"><div id="f_cel_ac" class="autocomplete-list hidden"></div></div>
   </div>
   <div id="svcRows" style="margin-top:12px"></div>
   <button class="btn btn-ghost btn-sm" id="svcAddRow" style="margin-top:4px">➕ Agregar otro servicio</button>
@@ -760,7 +762,8 @@ function mountServiceForm(host, onSaved){
   addRow(); // primera fila
   host.querySelector('#svcAddRow').onclick=()=>addRow();
   abono.oninput=recalc;
-  mountClientAutocomplete(host.querySelector('#f_cliente'), host.querySelector('#f_cliente_ac'), host.querySelector('#f_cel'));
+  mountClientSearch(host.querySelector('#f_cliente'), host.querySelector('#f_cliente_ac'), host.querySelector('#f_cliente'), host.querySelector('#f_cel'));
+  mountClientSearch(host.querySelector('#f_cel'), host.querySelector('#f_cel_ac'), host.querySelector('#f_cliente'), host.querySelector('#f_cel'));
   host.querySelector('#svcClear').onclick=()=>mountServiceForm(host, onSaved);
   host.querySelector('#svcSave').onclick=()=>{
     const cliente=host.querySelector('#f_cliente').value.trim();
@@ -818,22 +821,23 @@ function creatorAvatar(a){
   return `<span class="mini-av" style="background:var(--muted)" title="Agendó: ${esc(a.createdBy||'—')}">${initials(a.createdBy||'?')}</span>`;
 }
 /* Autocompletar de clientas por nombre o celular */
-function mountClientAutocomplete(input, listEl, telInput){
-  const all=clientIndex();
+/* Buscador de clientas por nombre O teléfono. Al elegir, rellena nombre y teléfono. */
+function mountClientSearch(input, listEl, nameInput, telInput){
   function hide(){ listEl.classList.add('hidden'); listEl.innerHTML=''; }
   function show(){
     const q=input.value.trim().toLowerCase();
-    let items = q ? all.filter(c=>c.name.toLowerCase().includes(q)||(c.tel||'').includes(q)) : all.slice();
+    const all=clientIndex();
+    let items = q ? all.filter(c=>c.name.toLowerCase().includes(q)||(c.tel||'').toLowerCase().includes(q)) : all.slice();
     items=items.slice(0,8);
     if(!items.length){ hide(); return; }
     listEl.innerHTML=items.map(c=>`<div class="ac-item" data-name="${esc(c.name)}" data-tel="${esc(c.tel||'')}"><span>${esc(c.name)}</span><span class="tel">${esc(c.tel||'')}</span></div>`).join('');
     listEl.classList.remove('hidden');
     listEl.querySelectorAll('.ac-item').forEach(it=>it.onmousedown=e=>{ e.preventDefault();
-      input.value=it.dataset.name; if(telInput && it.dataset.tel) telInput.value=it.dataset.tel; hide(); });
+      if(nameInput) nameInput.value=it.dataset.name; if(telInput) telInput.value=it.dataset.tel; hide(); });
   }
   input.addEventListener('input',show);
   input.addEventListener('focus',show);
-  input.addEventListener('blur',()=>setTimeout(hide,150));
+  input.addEventListener('blur',()=>setTimeout(hide,160));
 }
 
 function renderTodayTable(){
@@ -867,8 +871,8 @@ function openReservar(preFecha){
   const f = preFecha||todayISO();
   const body=`
     <div class="form-grid">
-      <div class="field col-2"><label class="lab">Nombre y apellido</label><input id="r_nombre" placeholder="Ej: María Gómez"></div>
-      <div class="field"><label class="lab">Teléfono</label><input id="r_tel" placeholder="300 000 0000"></div>
+      <div class="field col-2" style="position:relative"><label class="lab">Nombre y apellido</label><input id="r_nombre" autocomplete="off" placeholder="Busca o escribe el nombre…"><div id="r_nombre_ac" class="autocomplete-list hidden"></div></div>
+      <div class="field" style="position:relative"><label class="lab">Teléfono</label><input id="r_tel" autocomplete="off" placeholder="Busca por teléfono…"><div id="r_tel_ac" class="autocomplete-list hidden"></div></div>
       <div class="field"><label class="lab">Fecha</label><input type="date" id="r_fecha" value="${f}"></div>
       <div class="field"><label class="lab">Hora</label><input type="time" id="r_hora" value="09:00"></div>
       <div class="field"><label class="lab">Trabajadora</label><select id="r_worker">${workerOptions()}</select></div>
@@ -894,6 +898,9 @@ function openReservar(preFecha){
     let abono=false;
     const svc=q('#r_svc'), valor=q('#r_valor'), worker=q('#r_worker'),
           abNo=q('#ab_no'), abSi=q('#ab_si'), abWrap=q('#abonoWrap'), abVal=q('#r_abonoVal'), prev=q('#colorPrev');
+    const rNom=q('#r_nombre'), rTel=q('#r_tel');
+    mountClientSearch(rNom, q('#r_nombre_ac'), rNom, rTel);
+    mountClientSearch(rTel, q('#r_tel_ac'), rNom, rTel);
     svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); };
     function updatePrev(){
       const col = !abono ? "peacock" : ((workerByName(worker.value)||{}).color||"flamingo");

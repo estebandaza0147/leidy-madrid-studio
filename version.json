@@ -1,5 +1,5 @@
 {
-  "version": "1.14.1",
+  "version": "1.15.0",
   "date": "2026-11-28",
-  "notes": "Dashboard: nueva tarjeta 'En transferencia' y 'Pendiente por cobrar' cambiado a 'Cobrado'."
+  "notes": "Buscar clientas por nombre o telefono en Reservar Cita y en el telefono de registrar servicio. 'Cobrado' cambiado a 'Abonos' (incluye abonos de citas)."
 }
