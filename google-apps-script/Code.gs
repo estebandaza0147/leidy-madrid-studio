@@ -63,8 +63,17 @@ function leerServicios(){
   return {ok:true, servicios: out};
 }
 function fmtFecha(v){
-  if(v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  return String(v||'').slice(0,10);
+  if(v == null || v === '') return '';
+  // Objeto fecha (duck typing: robusto en cualquier runtime de Apps Script)
+  if(typeof v === 'object' && typeof v.getFullYear === 'function'){
+    try { return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd'); } catch(e){}
+  }
+  var s = String(v).trim();
+  var m = s.match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);   // 2025-04-01 / 2025/4/1
+  if(m) return m[1] + '-' + ('0'+m[2]).slice(-2) + '-' + ('0'+m[3]).slice(-2);
+  m = s.match(/(\d{1,2})[\/](\d{1,2})[\/](\d{4})/);         // 01/04/2025 (dd/mm/aaaa)
+  if(m) return m[3] + '-' + ('0'+m[2]).slice(-2) + '-' + ('0'+m[1]).slice(-2);
+  return '';
 }
 
 function responder(obj, cb){

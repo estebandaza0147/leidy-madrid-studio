@@ -1,0 +1,52 @@
+╔══════════════════════════════════════════════════════════════╗
+          LEIDY MADRID STUDIO · Sistema de gestión
+╚══════════════════════════════════════════════════════════════╝
+
+Tienes DOS formas de usarlo. Elige SOLO UNA y quédate con esa
+(los datos se guardan por separado en cada una).
+
+
+★ OPCIÓN RECOMENDADA · EN LÍNEA (recibe actualizaciones solo)
+──────────────────────────────────────────────────────────────
+   1. Abre en Google Chrome:
+        https://estebandaza0147.github.io/leidy-madrid-studio/
+   2. Menú de Chrome (⋮, arriba a la derecha) → "Instalar aplicación".
+   3. Queda con ícono en el escritorio y funciona sin internet.
+   Cuando haya mejoras verás "✨ Actualización" → un clic y listo.
+
+
+○ OPCIÓN LOCAL · DESDE ESTA CARPETA (sin el enlace)
+──────────────────────────────────────────────────────────────
+   Doble clic en:  "Abrir Leidy Madrid Studio.bat"
+   (o directamente en  index.html)
+   Nota: los gráficos y el importar/exportar Excel necesitan
+   internet; todo lo demás funciona sin conexión.
+
+
+🔑 CONTRASEÑAS DE PRUEBA (cámbialas en Ajustes)
+──────────────────────────────────────────────────────────────
+   • Leidy Madrid (Admin) ....... 1234
+   • Valentina (Staff) .......... 1111
+   • Sarah (Staff / asistente) .. 2222
+   • Viviana (Staff / asistente). 3333
+   • Contraseña de AJUSTES ...... 2026
+
+
+✨ QUÉ PUEDES HACER
+──────────────────────────────────────────────────────────────
+   • Registrar los servicios del día
+   • Reservar citas (con color por trabajadora y abono)
+   • Ver el historial de cada clienta y sus citas
+   • Hacer el CIERRE DE DÍA
+   • Ver estadísticas (solo la administradora)
+   • AJUSTES: usuarios, precios, trabajadoras, gastos, WhatsApp
+
+
+💾 TUS DATOS
+──────────────────────────────────────────────────────────────
+   Se guardan en el navegador de este equipo.
+   Haz copias en: Ajustes → Nube y respaldo.
+   La nube real (cuando se conecte) es tu Google Sheet.
+
+
+Hecho con cariño para Leidy Madrid Studio 💅
