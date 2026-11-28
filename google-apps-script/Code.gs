@@ -14,10 +14,11 @@ function doPost(e){
   try{
     var data = JSON.parse(e.postData.contents);
     var res;
-    if(data.action === 'service')          res = guardarServicio(data.record);
-    else if(data.action === 'appointment') res = crearCita(data.record);
-    else if(data.action === 'batch')       res = guardarLote(data.records);
-    else                                   res = {ok:false, error:'accion desconocida'};
+    if(data.action === 'service')             res = guardarServicio(data.record);
+    else if(data.action === 'appointment')    res = crearCita(data.record);
+    else if(data.action === 'updateAppointment') res = actualizarCita(data.record);
+    else if(data.action === 'batch')          res = guardarLote(data.records);
+    else                                      res = {ok:false, error:'accion desconocida'};
     return responder(res, cb);
   }catch(err){
     return responder({ok:false, error:String(err)}, cb);
@@ -194,6 +195,44 @@ function crearCita(a){
             : '7'; // peacock / sin abono
   ev.setColor(color);
   return {ok:true, eventId: ev.getId()};
+}
+
+/* Actualiza un evento YA creado en el Calendar (no crea uno nuevo), por ejemplo
+   al corregir el teléfono o el nombre de una clienta desde la sección Clientas.
+   Busca por eventId exacto (citas traídas de Google) y, si no, por fecha/hora +
+   nombre anterior. Solo cambia el título y la descripción; no mueve la hora. */
+function actualizarCita(a){
+  var cal = CalendarApp.getDefaultCalendar();
+  var evs = [];
+  var eid = a.eventId || '';
+  if(eid){
+    try{ var one = cal.getEventById(eid); if(one) evs.push(one); }catch(err){}
+  }
+  if(!evs.length && a.fecha){
+    var ini = new Date(a.fecha + 'T' + (a.hora || '09:00') + ':00');
+    var w0 = new Date(ini.getTime() - 120*60000);
+    var w1 = new Date(ini.getTime() + 120*60000);
+    var cand = cal.getEvents(w0, w1);
+    var match = (a.oldNombre || a.nombre || '').trim().toLowerCase();
+    for(var i=0;i<cand.length;i++){
+      var t = (cand[i].getTitle()||'').toLowerCase();
+      if(match && t.indexOf(match) === 0) evs.push(cand[i]);
+    }
+  }
+  if(!evs.length) return {ok:true, updated:0};
+  var count = 0;
+  for(var j=0;j<evs.length;j++){
+    var ev = evs[j];
+    ev.setTitle((a.nombre||'Cita') + ' — ' + (a.servicio||''));
+    var desc = 'Tel: ' + (a.telefono||'') +
+               '\nTrabajadora: ' + (a.trabajadora||'') +
+               '\nAbono: ' + (a.abono ? a.abonoValor : 'NO HA ABONADO') +
+               (a.nota ? '\nNota: ' + a.nota : '') +
+               '\nAgendado en Leidy Madrid Studio';
+    ev.setDescription(desc);
+    count++;
+  }
+  return {ok:true, updated:count};
 }
 
 function guardarLote(items){

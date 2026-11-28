@@ -365,7 +365,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.22.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.23.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -2008,15 +2008,32 @@ function openClientForm(editId){
       const name=q('#cf_name').value.trim(); if(!name){ toast("Escribe el nombre de la clienta","err"); return; }
       const tel=q('#cf_tel').value.trim(), notes=q('#cf_notes').value.trim();
       const oldName=existing?existing.name:null;
+      const oldTel =existing?(existing.tel||''):null;
       if(existing){ existing.name=name; existing.tel=tel; existing.notes=notes; existing.photo=photo; }
       else DB.clients.push({id:uid(),name,tel,notes,photo,ts:Date.now()});
-      // si cambió el nombre, renombra sus citas y servicios (no los importados del Excel) para no duplicar
-      if(oldName && oldName.toLowerCase()!==name.toLowerCase()){
-        const o=oldName.toLowerCase();
-        DB.appointments.forEach(a=>{ if((a.nombre||'').trim().toLowerCase()===o) a.nombre=name; });
-        DB.serviceLog.forEach(r=>{ if(!isImported(r) && (r.cliente||'').trim().toLowerCase()===o) r.cliente=name; });
+      // Si cambió el nombre o el teléfono, se refleja en sus citas y servicios
+      // (no en los importados del Excel, para no duplicar) y en Google Calendar.
+      const nameChanged = !!(oldName && oldName.trim().toLowerCase()!==name.trim().toLowerCase());
+      const telChanged  = !!(existing && (oldTel||'')!==tel);
+      const calUpdates=[];
+      if(existing && (nameChanged || telChanged)){
+        const o=(oldName||name).trim().toLowerCase();
+        DB.appointments.forEach(a=>{
+          if((a.nombre||'').trim().toLowerCase()===o){
+            const prevNombre=a.nombre;
+            if(nameChanged) a.nombre=name;
+            if(telChanged)  a.telefono=tel;
+            if(a.fecha && a.fecha>=todayISO()) calUpdates.push({a, oldNombre:prevNombre});
+          }
+        });
+        DB.serviceLog.forEach(r=>{ if(!isImported(r) && (r.cliente||'').trim().toLowerCase()===o){ if(nameChanged) r.cliente=name; if(telChanged) r.celular=tel; } });
       }
-      save(); closeModal(); toast("Clienta guardada ✓","ok"); if(VIEW==='clientas') renderClientas(document.getElementById('main'));
+      save(); closeModal();
+      if(syncEnabled() && calUpdates.length) calUpdates.forEach(u=>pushAppointmentUpdate(u.a, u.oldNombre));
+      const extra = calUpdates.length ? ` · ${calUpdates.length} cita(s) próxima(s) actualizada(s)` : '';
+      toast("Clienta guardada ✓"+extra,"ok");
+      if(VIEW==='clientas') renderClientas(document.getElementById('main'));
+      if(VIEW==='inicio') refreshKpis();
     };
     const del=q('#cf_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar a la clienta <strong>${esc(existing.name||'')}</strong>?`,()=>{ DB.clients=DB.clients.filter(c=>c.id!==existing.id); save(); closeModal(); toast("Clienta eliminada"); if(VIEW==='clientas') renderClientas(document.getElementById('main')); });
   });
@@ -2133,6 +2150,12 @@ function svcPayload(r){ const w=workerByName(r.quienRealiza); const part=w?w.par
 function apPayload(a){ const col=appointmentColor(a); return {action:"appointment",record:Object.assign({},a,{color:col,colorId:WORKER_GCAL[col]||'7'})}; }
 function pushService(r){ if(!syncEnabled())return; gasPost(svcPayload(r)).then(()=>{ r.synced=true; save(); updateSyncBadge(); }).catch(()=>{}); }
 function pushAppointment(a){ if(!syncEnabled())return; gasPost(apPayload(a)).then(()=>{ a.synced=true; save(); updateSyncBadge(); }).catch(()=>{}); }
+/* Id del evento de Calendar (citas traídas de Google: id = 'gcal-<eventId>') */
+function apEventId(a){ return (a&&a.id&&a.id.indexOf('gcal-')===0) ? a.id.slice(5) : ''; }
+function apUpdatePayload(a, oldNombre){ const col=appointmentColor(a);
+  return {action:"updateAppointment", record:Object.assign({}, a, {oldNombre:oldNombre||a.nombre, eventId:apEventId(a), color:col, colorId:WORKER_GCAL[col]||'7'})}; }
+/* Actualiza (no crea) el evento ya existente en Google Calendar, p. ej. al corregir el teléfono. */
+function pushAppointmentUpdate(a, oldNombre){ if(!syncEnabled())return; gasPost(apUpdatePayload(a, oldNombre)).catch(()=>{}); }
 function pendingCount(){ return DB.serviceLog.filter(r=>!r.synced).length + DB.appointments.filter(a=>!a.synced).length; }
 function syncPending(manual){
   if(!syncConfigured()){ if(manual) toast("Primero configura el enlace de Google en Ajustes","err"); return; }
