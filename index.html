@@ -365,7 +365,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.23.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.24.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -817,7 +817,7 @@ function openIngresosDetails(){
     const ab=+r.abono||0, rest=Math.max(0,(+r.valor||0)-ab);
     return `<tr>
       <td>${esc(r.cliente)||'—'}</td>
-      <td>${esc(r.servicio)||'—'}</td>
+      <td>${esc(r.servicio)||'—'}${notaLine(r)}</td>
       <td class="num"><strong>${COP(r.valor||0)}</strong></td>
       <td>${ab>0?`${COP(ab)}<br>${metodo(r.abonoTipo||r.tipo)}`:'<span style="color:var(--muted)">Sin abono</span>'}</td>
       <td>${rest>0?`${COP(rest)}<br>${metodo(r.tipo)}`:'<span style="color:var(--muted)">$0</span>'}</td>
@@ -924,6 +924,7 @@ function mountServiceForm(host, onSaved){
     <div class="field" id="f_abonoTipoWrap" style="display:none"><label class="lab">¿Abono en…?</label><select id="f_abonoTipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
     <div class="field"><label class="lab">Valor a cobrar a la clienta</label><input id="f_cobrar" class="readonly money-big" readonly value="$ 0"></div>
   </div>
+  <div class="field" style="margin-top:14px"><label class="lab">📝 Notas (opcional)</label><textarea id="f_nota" rows="2" placeholder="Detalle del servicio o de la cliente… (ej: diseño personalizado, uñas frágiles, próxima cita en 3 semanas)" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical"></textarea></div>
   <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
     <button class="btn btn-rose" id="svcSave">💾 Guardar</button>
     <button class="btn btn-ghost" id="svcClear">Limpiar</button>
@@ -970,13 +971,14 @@ function mountServiceForm(host, onSaved){
     if(servicios.some(x=>!x.worker)){ toast("Indica quién realiza cada servicio","err"); return; }
     const date=host.querySelector('#f_date').value||todayISO();
     const celular=host.querySelector('#f_cel').value.trim();
+    const nota=host.querySelector('#f_nota').value.trim();
     let abonoRest=+abono.value||0;  // el abono total se reparte entre los servicios
     const abonoTipoVal=(+abono.value>0)?abTipo.value:'';
     const nuevos=[];
     servicios.forEach((x,idx)=>{
       const ap=Math.min(abonoRest, x.valor); abonoRest-=ap;
       const rec={ id:uid(), date, cedula:'', cliente, celular, servicio:x.servicio, tipo:x.tipo,
-        valor:x.valor, abono:ap, abonoTipo:ap>0?abonoTipoVal:'', aCobrar:Math.max(0,x.valor-ap), quienRealiza:x.worker,
+        valor:x.valor, abono:ap, abonoTipo:ap>0?abonoTipoVal:'', aCobrar:Math.max(0,x.valor-ap), quienRealiza:x.worker, nota,
         createdBy:CURRENT.name, ts:Date.now()+idx, synced:false };
       DB.serviceLog.push(rec); nuevos.push(rec);
     });
@@ -1049,7 +1051,7 @@ function renderTodayTable(){
       const w=workerByName(r.quienRealiza); const c=w&&w.color?WORKER_COLORS[w.color]:'var(--muted)';
       return `<tr>
         <td><strong>${esc(r.cliente)}</strong>${r.celular?`<br><span style="font-size:11px;color:var(--muted)">${esc(r.celular)}</span>`:''}</td>
-        <td>${esc(r.servicio)}</td>
+        <td>${esc(r.servicio)}${notaLine(r)}</td>
         <td><span class="worker-dot" style="background:${c}"></span>${esc(r.quienRealiza)}</td>
         <td><span class="tag ${r.tipo==='EFECTIVO'?'tag-ef':'tag-tr'}">${esc(r.tipo)}</span></td>
         <td class="num">${COP(r.valor)}</td>
@@ -1530,7 +1532,7 @@ function renderRegistros(m){
       <tbody>${rowsShown.map(r=>`<tr>
         <td>${r.date||'—'}</td>
         <td><strong>${esc(r.cliente)}</strong>${isImported(r)?' <span class="tag" style="background:var(--cream);color:var(--muted);font-size:10px">importado</span>':''}${r.celular?`<br><span style="font-size:11px;color:var(--muted)">${esc(r.celular)}</span>`:''}</td>
-        <td>${esc(r.servicio)}</td>
+        <td>${esc(r.servicio)}${notaLine(r)}</td>
         <td>${esc(r.quienRealiza)}</td>
         <td class="num">${COP(r.valor)}</td>
         <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-edit="${r.id}">✏️</button> <button class="btn btn-danger btn-sm" data-delr="${r.id}">✕</button></td>
@@ -1556,6 +1558,7 @@ function openEditRecord(id){
       <div class="field"><label class="lab">Quién realiza</label><select id="e_worker">${workerOptions(r.quienRealiza)}</select></div>
       <div class="field"><label class="lab">Valor del servicio</label><input type="number" id="e_valor" value="${r.valor||0}"></div>
       <div class="field"><label class="lab">Abono</label><input type="number" id="e_abono" value="${r.abono||0}"></div>
+      <div class="field col-2"><label class="lab">📝 Notas (opcional)</label><textarea id="e_nota" rows="2" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical">${esc(r.nota||'')}</textarea></div>
     </div>`;
   openModal("Editar registro","✏️",body,[{label:"💾 Guardar cambios",cls:"btn-rose",id:"e_save"},{label:"Cancelar",cls:"btn-ghost",id:"e_x"}],()=>{
     const svc=q('#e_svc'), valor=q('#e_valor'); svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); };
@@ -1565,7 +1568,7 @@ function openEditRecord(id){
       r.date=q('#e_date').value||r.date; r.cedula=q('#e_cedula').value.trim(); r.cliente=cliente;
       r.celular=q('#e_cel').value.trim(); r.servicio=svc.value||r.servicio; r.tipo=q('#e_tipo').value;
       r.quienRealiza=q('#e_worker').value; r.valor=+valor.value||0; r.abono=+q('#e_abono').value||0;
-      r.aCobrar=Math.max(0,r.valor-r.abono); r.edited=true;
+      r.nota=q('#e_nota').value.trim(); r.aCobrar=Math.max(0,r.valor-r.abono); r.edited=true;
       save(); closeModal(); toast("Registro actualizado ✓","ok");
       if(VIEW==='registros') renderRegistros(document.getElementById('main'));
     };
@@ -1964,7 +1967,7 @@ function openClient(name){
       const futura=a.fecha>=todayISO();
       return `<tr><td>${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'2-digit'})}</td><td>${esc(a.hora||'')}</td><td>${esc(a.servicio)}</td><td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.trabajadora||'')}</td><td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td><td>${futura?'<span class="tag" style="background:#eef7f0;color:#3c8c5e">Próxima</span>':'<span class="tag" style="background:var(--cream);color:var(--muted)">Pasada</span>'}</td></tr>`;}).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Aún no tiene citas agendadas.</div>'}
     <h3 style="margin:18px 0 10px;font-size:16px">💅 Historial de servicios <span class="pill-count">${hist.length}</span></h3>
-    ${hist.length?`<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th></tr></thead><tbody>${hist.map(r=>`<tr><td>${r.date}</td><td>${esc(r.servicio)}</td><td>${esc(r.quienRealiza)}</td><td class="num">${COP(r.valor)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Sin servicios registrados aún.</div>'}`;
+    ${hist.length?`<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th></tr></thead><tbody>${hist.map(r=>`<tr><td>${r.date}</td><td>${esc(r.servicio)}${notaLine(r)}</td><td>${esc(r.quienRealiza)}</td><td class="num">${COP(r.valor)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Sin servicios registrados aún.</div>'}`;
   const foot=[{label:"✏️ Editar",cls:"btn-ghost",id:"cli_edit"},{label:"📅 Agendar cita",cls:"btn-gold",id:"cli_cita"},{label:"📲 WhatsApp",cls:"btn-rose",id:"cli_wa"},{label:"Cerrar",cls:"btn-ghost",id:"cli_x"}];
   openModal(name,"💗",body,foot,()=>{
     q('#cli_x').onclick=closeModal; q('#cli_wa').onclick=()=>reactivar(name);
