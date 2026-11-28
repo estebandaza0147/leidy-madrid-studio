@@ -351,7 +351,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.16.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.17.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -515,6 +515,19 @@ function durationOf(name){ const s=DB.services.find(x=>x.name===name); return s&
 function addMinutes(hhmm, mins){ if(!hhmm) return ''; const p=hhmm.split(':'); let t=(+p[0])*60+(+p[1])+(+mins||0); t=((t%1440)+1440)%1440; return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'); }
 function fmtDur(m){ m=+m||0; const h=Math.floor(m/60), mm=m%60; return (h?h+'h':'')+(h&&mm?' ':'')+(mm?mm+'min':'')||'0min'; }
 function horaRange(a){ const h=esc(a.hora||''); return a.horaFin?(h+' – '+esc(a.horaFin)):h; }
+/* Busca la cita (reserva) de una clienta: prioriza hoy, luego próxima, luego reciente. Ignora las ya atendidas. */
+function findCitaForClient(name){
+  const k=(name||'').trim().toLowerCase(); if(!k) return null;
+  const mine=DB.appointments.filter(a=>!a.atendida && (a.nombre||'').trim().toLowerCase()===k && a.servicio);
+  if(!mine.length) return null;
+  const today=todayISO();
+  const hoy=mine.filter(a=>a.fecha===today).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
+  if(hoy.length) return hoy[0];
+  const fut=mine.filter(a=>a.fecha>today).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
+  if(fut.length) return fut[0];
+  const pas=mine.filter(a=>a.fecha<today).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  return pas.length?pas[0]:null;
+}
 function initials(name){ return (name||"?").trim().split(/\s+/).slice(0,2).map(p=>p[0]).join("").toUpperCase(); }
 function avatarHTML(u){ return u&&u.photo ? `<img src="${u.photo}" alt="">` : `<span>${initials(u?u.name:"?")}</span>`; }
 /* color de la cita: sin abono manda (azul); si abonó, color de la trabajadora */
@@ -611,7 +624,7 @@ function renderInicio(m){
   const ingresos=tl.reduce((a,r)=>a+(r.valor||0),0);
   const porCobrar=tl.reduce((a,r)=>a+(r.aCobrar||0),0);
   const abonosServ=tl.reduce((a,r)=>a+(r.abono||0),0);
-  const abonosCitas=DB.appointments.filter(a=>a.fecha===todayISO()&&a.abono).reduce((s,a)=>s+(a.abonoValor||0),0);
+  const abonosCitas=DB.appointments.filter(a=>a.fecha===todayISO()&&a.abono&&!a.atendida).reduce((s,a)=>s+(a.abonoValor||0),0);
   const abonos=abonosServ+abonosCitas;   // abonos de servicios + de citas (los de no-show quedan registrados)
   const efectivo=tl.filter(r=>r.tipo==='EFECTIVO').reduce((a,r)=>a+(r.valor||0),0);
   const transfer=tl.filter(r=>r.tipo==='TRANSFERENCIA').reduce((a,r)=>a+(r.valor||0),0);
@@ -770,6 +783,7 @@ function mountServiceForm(host, onSaved){
   <button class="btn btn-ghost btn-sm" id="svcAddRow" style="margin-top:4px">➕ Agregar otro servicio</button>
   <div class="form-grid" style="margin-top:14px">
     <div class="field"><label class="lab">Abono recibido</label><input id="f_abono" type="number" value="0" placeholder="0"></div>
+    <div class="field" id="f_abonoTipoWrap" style="display:none"><label class="lab">¿Abono en…?</label><select id="f_abonoTipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
     <div class="field"><label class="lab">Valor a cobrar a la clienta</label><input id="f_cobrar" class="readonly money-big" readonly value="$ 0"></div>
   </div>
   <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
@@ -777,7 +791,23 @@ function mountServiceForm(host, onSaved){
     <button class="btn btn-ghost" id="svcClear">Limpiar</button>
   </div>`;
   const rowsHost=host.querySelector('#svcRows'), abono=host.querySelector('#f_abono'), cobrar=host.querySelector('#f_cobrar');
-  function recalc(){ let sum=0; rowsHost.querySelectorAll('.r_valor').forEach(i=>sum+=+i.value||0); cobrar.value=COP(Math.max(0,sum-(+abono.value||0))); }
+  const abTipo=host.querySelector('#f_abonoTipo'), abTipoWrap=host.querySelector('#f_abonoTipoWrap');
+  let loadedCitaId=null;
+  function toggleAbonoTipo(){ abTipoWrap.style.display=(+abono.value>0)?'':'none'; }
+  function recalc(){ let sum=0; rowsHost.querySelectorAll('.r_valor').forEach(i=>sum+=+i.value||0); cobrar.value=COP(Math.max(0,sum-(+abono.value||0))); toggleAbonoTipo(); }
+  function loadCitaIntoForm(name){
+    const c=findCitaForClient(name); if(!c) return;
+    const first=rowsHost.querySelector('.svc-row');
+    if(first){
+      if(c.servicio) first.querySelector('.r_svc').value=c.servicio;
+      if(c.trabajadora) first.querySelector('.r_worker').value=c.trabajadora;
+      first.querySelector('.r_valor').value=c.valor||priceOf(c.servicio)||0;
+    }
+    if(c.abono && c.abonoValor){ abono.value=c.abonoValor; abTipo.value=c.abonoTipo||DB.paymentTypes[0]; }
+    loadedCitaId=c.id;
+    recalc();
+    toast("Cargada la reserva de "+name.split(' ')[0]+(c.abono?(" · abono "+COP(c.abonoValor)):""),"ok");
+  }
   function wireRow(row){
     const svc=row.querySelector('.r_svc'), val=row.querySelector('.r_valor');
     svc.onchange=()=>{ if(svc.value) val.value=priceOf(svc.value); recalc(); };
@@ -788,8 +818,9 @@ function mountServiceForm(host, onSaved){
   addRow(); // primera fila
   host.querySelector('#svcAddRow').onclick=()=>addRow();
   abono.oninput=recalc;
-  mountClientSearch(host.querySelector('#f_cliente'), host.querySelector('#f_cliente_ac'), host.querySelector('#f_cliente'), host.querySelector('#f_cel'));
-  mountClientSearch(host.querySelector('#f_cel'), host.querySelector('#f_cel_ac'), host.querySelector('#f_cliente'), host.querySelector('#f_cel'));
+  const onPickClient=(name)=>loadCitaIntoForm(name);
+  mountClientSearch(host.querySelector('#f_cliente'), host.querySelector('#f_cliente_ac'), host.querySelector('#f_cliente'), host.querySelector('#f_cel'), onPickClient);
+  mountClientSearch(host.querySelector('#f_cel'), host.querySelector('#f_cel_ac'), host.querySelector('#f_cliente'), host.querySelector('#f_cel'), onPickClient);
   host.querySelector('#svcClear').onclick=()=>mountServiceForm(host, onSaved);
   host.querySelector('#svcSave').onclick=()=>{
     const cliente=host.querySelector('#f_cliente').value.trim();
@@ -802,14 +833,17 @@ function mountServiceForm(host, onSaved){
     const date=host.querySelector('#f_date').value||todayISO();
     const celular=host.querySelector('#f_cel').value.trim();
     let abonoRest=+abono.value||0;  // el abono total se reparte entre los servicios
+    const abonoTipoVal=(+abono.value>0)?abTipo.value:'';
     const nuevos=[];
     servicios.forEach((x,idx)=>{
       const ap=Math.min(abonoRest, x.valor); abonoRest-=ap;
       const rec={ id:uid(), date, cedula:'', cliente, celular, servicio:x.servicio, tipo:x.tipo,
-        valor:x.valor, abono:ap, aCobrar:Math.max(0,x.valor-ap), quienRealiza:x.worker,
+        valor:x.valor, abono:ap, abonoTipo:ap>0?abonoTipoVal:'', aCobrar:Math.max(0,x.valor-ap), quienRealiza:x.worker,
         createdBy:CURRENT.name, ts:Date.now()+idx, synced:false };
       DB.serviceLog.push(rec); nuevos.push(rec);
     });
+    // marca la reserva como atendida (para no contar el abono dos veces)
+    if(loadedCitaId){ const c=DB.appointments.find(a=>a.id===loadedCitaId); if(c) c.atendida=true; }
     upsertClient(cliente, celular);
     save();
     nuevos.forEach(r=>pushService(r));
@@ -848,7 +882,7 @@ function creatorAvatar(a){
 }
 /* Autocompletar de clientas por nombre o celular */
 /* Buscador de clientas por nombre O teléfono. Al elegir, rellena nombre y teléfono. */
-function mountClientSearch(input, listEl, nameInput, telInput){
+function mountClientSearch(input, listEl, nameInput, telInput, onPick){
   function hide(){ listEl.classList.add('hidden'); listEl.innerHTML=''; }
   function show(){
     const q=input.value.trim().toLowerCase();
@@ -859,7 +893,8 @@ function mountClientSearch(input, listEl, nameInput, telInput){
     listEl.innerHTML=items.map(c=>`<div class="ac-item" data-name="${esc(c.name)}" data-tel="${esc(c.tel||'')}"><span>${esc(c.name)}</span><span class="tel">${esc(c.tel||'')}</span></div>`).join('');
     listEl.classList.remove('hidden');
     listEl.querySelectorAll('.ac-item').forEach(it=>it.onmousedown=e=>{ e.preventDefault();
-      if(nameInput) nameInput.value=it.dataset.name; if(telInput) telInput.value=it.dataset.tel; hide(); });
+      if(nameInput) nameInput.value=it.dataset.name; if(telInput) telInput.value=it.dataset.tel; hide();
+      if(onPick) onPick(it.dataset.name, it.dataset.tel); });
   }
   input.addEventListener('input',show);
   input.addEventListener('focus',show);
