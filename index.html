@@ -334,7 +334,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.8.2";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.9.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -460,6 +460,7 @@ function initials(name){ return (name||"?").trim().split(/\s+/).slice(0,2).map(p
 function avatarHTML(u){ return u&&u.photo ? `<img src="${u.photo}" alt="">` : `<span>${initials(u?u.name:"?")}</span>`; }
 /* color de la cita: sin abono manda (azul); si abonó, color de la trabajadora */
 function appointmentColor(ap){
+  if(ap.calColor) return ap.calColor;   // color fijo si la cita vino de Google Calendar
   if(!ap.abono) return "peacock";
   const w = workerByName(ap.trabajadora);
   return (w && w.color) ? w.color : "flamingo";
@@ -841,7 +842,10 @@ function renderAgenda(m){
         <h2>${monthName}</h2>
         <button class="cal-nav" id="calNext">›</button>
         <button class="cal-nav" id="calToday" title="Hoy" style="width:auto;padding:0 14px;border-radius:999px;font-size:13px">Hoy</button>
-        <button class="btn btn-rose btn-sm" id="calAdd" style="margin-left:auto">＋ Nueva cita</button>
+        <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-gold btn-sm" id="calPull">⬇️ Traer de Google Calendar</button>
+          <button class="btn btn-rose btn-sm" id="calAdd">＋ Nueva cita</button>
+        </div>
       </div>
       <div class="cal-grid">${dow.map(d=>`<div class="cal-dow">${d}</div>`).join("")}${cells}</div>
       <div class="legend">
@@ -859,6 +863,7 @@ function renderAgenda(m){
   document.getElementById('calNext').onclick=()=>{ calM++; if(calM>11){calM=0;calY++;} renderAgenda(m); };
   document.getElementById('calToday').onclick=()=>{ calY=now.getFullYear();calM=now.getMonth(); renderAgenda(m); };
   document.getElementById('calAdd').onclick=()=>openReservar();
+  document.getElementById('calPull').onclick=()=>pullCalendar();
   m.querySelectorAll('.cal-cell').forEach(c=>c.onclick=()=>openDay(c.dataset.date));
   renderUpcoming();
 }
@@ -1726,6 +1731,35 @@ function testSync(){
   document.body.appendChild(s);
 }
 function keyOf(r){ return [r.date,r.cliente,r.servicio,r.valor].join("|").toLowerCase(); }
+function pullCalendar(){
+  const url=DB.settings.syncUrl; if(!url){ toast("Configura el enlace de Google primero","err"); return; }
+  if(!navigator.onLine){ toast("Sin internet","err"); return; }
+  toast("Trayendo citas de Google Calendar… ⏳");
+  const cb="lmcal_"+Date.now(); let done=false;
+  const s=document.createElement("script");
+  const timer=setTimeout(()=>{ if(!done){ cleanup(); toast("Tardó demasiado. Inténtalo otra vez.","err"); } },60000);
+  function cleanup(){ done=true; clearTimeout(timer); try{delete window[cb];}catch(e){} s.remove(); }
+  const colorMap={'4':'flamingo','3':'grape','7':'peacock'};
+  window[cb]=res=>{ cleanup();
+    if(!res||!res.ok||!res.citas){ toast("No se pudieron traer las citas","err"); return; }
+    let added=0; const existing=new Set(DB.appointments.map(a=>a.id));
+    res.citas.forEach(c=>{ if(!c.fecha||existing.has(c.id)) return;
+      const w=workerByName(c.trabajadora);
+      const calColor = colorMap[c.colorId] || (w?w.color:'') || 'peacock';
+      DB.appointments.push({ id:c.id, nombre:c.nombre||'(sin nombre)', telefono:c.telefono||'', fecha:c.fecha,
+        hora:c.hora||'09:00', servicio:c.servicio||'', trabajadora:c.trabajadora||'', valor:priceOf(c.servicio)||0,
+        abono:(calColor!=='peacock'), abonoValor:0, estado:'agendada',
+        createdBy:'Google Calendar', fromCalendar:true, synced:true, calColor:calColor, ts:Date.now() });
+      existing.add(c.id); added++; });
+    save();
+    toast(added?("Traídas "+added+" cita(s) de Calendar ✓"):"Ya tenías todas las citas ✓","ok");
+    if(VIEW==='agenda') renderAgenda(document.getElementById('main'));
+    if(VIEW==='ajustes') renderAjustes(document.getElementById('main'));
+  };
+  s.onerror=()=>{ if(!done){ cleanup(); toast("No se pudo conectar","err"); } };
+  s.src=url+(url.includes("?")?"&":"?")+"action=calendar&callback="+cb;
+  document.body.appendChild(s);
+}
 function pullFromGoogle(){
   const url=DB.settings.syncUrl; if(!url){ toast("Configura el enlace de Google primero","err"); return; }
   if(!navigator.onLine){ toast("Sin internet","err"); return; }

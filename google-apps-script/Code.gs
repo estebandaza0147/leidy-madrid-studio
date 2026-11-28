@@ -29,7 +29,45 @@ function doGet(e){
   var cb = e && e.parameter && e.parameter.callback;
   var action = e && e.parameter && e.parameter.action;
   if(action === 'pull') return responder(leerServicios(), cb);
+  if(action === 'calendar') return responder(leerCitas(), cb);
   return responder({ok:true, service:'Leidy Madrid Studio', version:'1.0', time:new Date().toISOString(), pong:true}, cb);
+}
+
+/* Lee las citas (eventos) ya existentes en el Google Calendar, para no perderlas.
+   Desde 90 días atrás hasta ~1.5 años adelante. */
+function leerCitas(){
+  var cal = CalendarApp.getDefaultCalendar();
+  var hoy = new Date();
+  var desde = new Date(hoy.getTime() - 90*86400000);
+  var hasta = new Date(hoy.getTime() + 540*86400000);
+  var evs = cal.getEvents(desde, hasta);
+  var tz = Session.getScriptTimeZone();
+  var out = [];
+  for(var i=0;i<evs.length;i++){
+    var ev = evs[i];
+    if(ev.isAllDayEvent()) continue;
+    var ini = ev.getStartTime();
+    var titulo = ev.getTitle() || '';
+    var desc = ev.getDescription() || '';
+    var nombre = titulo, servicio = '';
+    var g = titulo.indexOf(' — '); if(g < 0) g = titulo.indexOf(' - ');
+    if(g >= 0){ nombre = titulo.substring(0,g).trim(); servicio = titulo.substring(g+3).trim(); }
+    var mTel = desc.match(/Tel:\s*([^\n\r]*)/i);
+    var mTra = desc.match(/Trabajadora:\s*([^\n\r]*)/i);
+    var colorId = '';
+    try { colorId = ev.getColor(); } catch(err) {}
+    out.push({
+      id: 'gcal-' + ev.getId(),
+      nombre: nombre,
+      telefono: (mTel && mTel[1] ? mTel[1].trim() : ''),
+      fecha: Utilities.formatDate(ini, tz, 'yyyy-MM-dd'),
+      hora: Utilities.formatDate(ini, tz, 'HH:mm'),
+      servicio: servicio,
+      trabajadora: (mTra && mTra[1] ? mTra[1].trim() : ''),
+      colorId: colorId
+    });
+  }
+  return {ok:true, citas: out};
 }
 
 /* Devuelve TODO el histórico de servicios de las hojas de los meses.
