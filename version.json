@@ -1,5 +1,5 @@
 {
-  "version": "1.18.0",
+  "version": "1.19.0",
   "date": "2026-11-28",
-  "notes": "Control de horarios: avisa y no deja reservar si la trabajadora ya esta ocupada en ese horario (choque de citas)."
+  "notes": "Al tocar un dia en el calendario se ve una linea de tiempo por trabajadora con las horas ocupadas y libres."
 }

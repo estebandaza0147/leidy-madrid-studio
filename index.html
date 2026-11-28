@@ -254,6 +254,14 @@ tbody tr:hover{background:#fdf5f1}
   .cal-dow{font-size:9px;letter-spacing:.3px}
 }
 .cal-more{font-size:10px;color:var(--muted)}
+.sched{margin-bottom:18px;overflow-x:auto}
+.sched-hours{position:relative;height:15px;margin-left:112px;margin-bottom:3px;min-width:420px}
+.sched-hour{position:absolute;font-size:10px;color:var(--muted);transform:translateX(-50%);white-space:nowrap}
+.sched-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;min-width:532px}
+.sched-name{width:104px;flex-shrink:0;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.sched-track{position:relative;flex:1;height:30px;background:var(--cream);border-radius:8px;border:1px solid var(--line)}
+.sched-block{position:absolute;top:2px;bottom:2px;border-radius:6px;color:#fff;font-size:10px;font-weight:600;padding:0 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:flex;align-items:center;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.sched-free{position:absolute;left:9px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--ok)}
 .legend{display:flex;gap:16px;flex-wrap:wrap;margin:14px 0 4px;font-size:12.5px}
 .legend span{display:flex;align-items:center;gap:7px}
 .legend i{width:14px;height:14px;border-radius:5px;display:inline-block}
@@ -351,7 +359,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.18.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.19.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -530,6 +538,27 @@ function findConflict(worker, fecha, hIni, hFin, excludeId){
   return null;
 }
 function conflictMsg(c){ return `⚠️ ${esc(c.trabajadora)} ya está ocupada: ${esc(c.hora)}–${esc(apEnd(c))} con ${esc(c.nombre)} (${esc(c.servicio||'cita')}).`; }
+/* Línea de tiempo del día: horas ocupadas/libres por trabajadora */
+function renderDaySchedule(iso){
+  const evs=DB.appointments.filter(a=>a.fecha===iso && a.hora);
+  if(!evs.length) return '';
+  let minS=8*60, maxE=20*60;
+  evs.forEach(a=>{ const s=timeToMin(a.hora), e=timeToMin(apEnd(a)); if(s!=null)minS=Math.min(minS,s); if(e!=null)maxE=Math.max(maxE,e); });
+  minS=Math.floor(minS/60)*60; maxE=Math.ceil(maxE/60)*60; const span=Math.max(60,maxE-minS);
+  let hours=''; for(let h=minS;h<=maxE;h+=120){ hours+=`<span class="sched-hour" style="left:${(h-minS)/span*100}%">${String(Math.floor(h/60)).padStart(2,'0')}:00</span>`; }
+  const groups={}; DB.workers.forEach(w=>groups[w.name]=[]); const otras=[];
+  evs.forEach(a=>{ if(groups[a.trabajadora]) groups[a.trabajadora].push(a); else otras.push(a); });
+  function rowHTML(label,color,list){
+    const blocks=list.map(a=>{ const s=timeToMin(a.hora); let e=timeToMin(apEnd(a)); if(e==null||e<=s)e=s+60;
+      const left=Math.max(0,(s-minS)/span*100), width=Math.max(2,(Math.min(e,maxE)-s)/span*100);
+      return `<div class="sched-block" style="left:${left}%;width:${width}%;background:${WORKER_COLOR_HEX[appointmentColor(a)]}" title="${horaRange(a)} · ${esc(a.nombre)} · ${esc(a.servicio||'')}">${esc(a.hora)} ${esc(a.nombre)}</div>`;
+    }).join('');
+    return `<div class="sched-row"><div class="sched-name"><span class="worker-dot" style="background:${color}"></span>${esc(label)}</div><div class="sched-track">${blocks||'<span class="sched-free">libre todo el día</span>'}</div></div>`;
+  }
+  const rows=DB.workers.map(w=>rowHTML(w.name, WORKER_COLOR_HEX[w.color]||'#ccc', groups[w.name]));
+  if(otras.length) rows.push(rowHTML('Sin trabajadora','#bbb',otras));
+  return `<h3 style="font-size:15px;margin:0 0 10px">🕐 Horario del día</h3><div class="sched"><div class="sched-hours">${hours}</div>${rows.join('')}</div><div class="hr"></div>`;
+}
 /* Busca la cita (reserva) de una clienta: prioriza hoy, luego próxima, luego reciente. Ignora las ya atendidas. */
 function findCitaForClient(name){
   const k=(name||'').trim().toLowerCase(); if(!k) return null;
@@ -1159,7 +1188,7 @@ function renderUpcoming(){
 function openDay(iso){
   const evs=DB.appointments.filter(a=>a.fecha===iso).sort((a,b)=>(a.hora||"").localeCompare(b.hora||""));
   const d=new Date(iso+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
-  const body = evs.length ? `<div class="table-wrap"><table>
+  const body = (evs.length?renderDaySchedule(iso):'') + (evs.length ? `<div class="table-wrap"><table>
     <thead><tr><th>Agendó</th><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Acciones</th></tr></thead>
     <tbody>${evs.map(a=>`<tr>
       <td>${creatorAvatar(a)}</td>
@@ -1170,7 +1199,7 @@ function openDay(iso){
       <td>${esc(a.trabajadora)||'<span style="color:var(--muted)">—</span>'}</td>
       <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
       <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-editday="${a.id}" title="Editar">✏️</button>${a.telefono?` <button class="btn btn-rose btn-sm" data-waday="${a.id}" title="WhatsApp">📲</button>`:''}${isAdmin()?` <button class="btn btn-danger btn-sm" data-delday="${a.id}" title="Eliminar">✕</button>`:''}</td>
-    </tr>`).join("")}</tbody></table></div>` : `<div class="empty"><span class="big">🌸</span>Sin citas este día.</div>`;
+    </tr>`).join("")}</tbody></table></div>` : `<div class="empty"><span class="big">🌸</span>Sin citas este día.</div>`);
   openModal(d,"📅",body,[{label:"＋ Agendar en este día",cls:"btn-rose",id:"day_add"},{label:"Cerrar",cls:"btn-ghost",id:"day_x"}],()=>{
     q('#day_x').onclick=closeModal;
     q('#day_add').onclick=()=>{ closeModal(); openReservar(iso); };
