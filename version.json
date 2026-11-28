@@ -1,5 +1,5 @@
 {
-  "version": "1.9.3",
+  "version": "1.10.0",
   "date": "2026-11-28",
-  "notes": "Mensajes de WhatsApp automaticos sin emojis que WhatsApp Desktop mostraba como cuadros (se veian rotos). Mensaje limpio y profesional."
+  "notes": "Foto de quien agendo cada cita (en la ventana del dia), cliente por nombre o celular con autocompletar (sin cedula) y filtro 'Ayer' en estadisticas."
 }

@@ -79,6 +79,13 @@ input,select,textarea{font-family:var(--sans); font-size:14.5px}
 .user-pick .name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .avatar{width:54px;height:54px;border-radius:50%;object-fit:cover;background:var(--rose);display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:21px;color:#fff;overflow:hidden;border:2px solid #fff;box-shadow:0 4px 12px -4px rgba(0,0,0,.25);flex-shrink:0}
 .avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.mini-av{width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--rose);color:#fff;font-size:11px;font-weight:600;overflow:hidden;border:1.5px solid #fff;box-shadow:0 2px 6px -2px rgba(0,0,0,.2);flex-shrink:0;vertical-align:middle}
+img.mini-av{object-fit:cover}
+.autocomplete-list{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);z-index:30;max-height:230px;overflow-y:auto;margin-top:4px}
+.ac-item{padding:9px 13px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:13.5px;align-items:center}
+.ac-item:hover,.ac-item.active{background:var(--cream)}
+.ac-item .tel{color:var(--muted);font-size:12px;white-space:nowrap}
+.ac-item.new{color:var(--rose-deep);font-weight:600}
 .user-pick .name{font-size:12.5px;font-weight:500;line-height:1.2}
 .user-pick .rol{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
 .pin-row{display:flex;gap:10px;margin-top:18px}
@@ -340,7 +347,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.9.3";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.10.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -673,8 +680,7 @@ function mountServiceForm(host){
   host.innerHTML=`
   <div class="form-grid" style="margin-top:14px">
     <div class="field"><label class="lab">Fecha</label><input type="date" id="f_date" value="${todayISO()}"></div>
-    <div class="field"><label class="lab">Cédula</label><input id="f_cedula" placeholder="Opcional"></div>
-    <div class="field"><label class="lab">Cliente</label><input id="f_cliente" placeholder="Nombre de la clienta"></div>
+    <div class="field col-2" style="position:relative"><label class="lab">Cliente (nombre o celular)</label><input id="f_cliente" autocomplete="off" placeholder="Escribe el nombre o celular…"><div id="f_cliente_ac" class="autocomplete-list hidden"></div></div>
     <div class="field"><label class="lab">Celular</label><input id="f_cel" placeholder="Opcional"></div>
     <div class="field col-2"><label class="lab">Servicio</label><select id="f_svc">${serviceOptions()}</select></div>
     <div class="field"><label class="lab">Tipo de pago</label><select id="f_tipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
@@ -692,6 +698,7 @@ function mountServiceForm(host){
   function recalc(){ const v=+valor.value||0, a=+abono.value||0; cobrar.value=COP(Math.max(0,v-a)); }
   svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); recalc(); };
   valor.oninput=recalc; abono.oninput=recalc;
+  mountClientAutocomplete(host.querySelector('#f_cliente'), host.querySelector('#f_cliente_ac'), host.querySelector('#f_cel'));
   host.querySelector('#svcClear').onclick=()=>mountServiceForm(host);
   host.querySelector('#svcSave').onclick=()=>{
     const cliente=host.querySelector('#f_cliente').value.trim();
@@ -702,7 +709,7 @@ function mountServiceForm(host){
     const v=+valor.value||0, a=+abono.value||0;
     const rec={
       id:uid(), date:host.querySelector('#f_date').value||todayISO(),
-      cedula:host.querySelector('#f_cedula').value.trim(), cliente,
+      cedula:'', cliente,
       celular:host.querySelector('#f_cel').value.trim(), servicio,
       tipo:host.querySelector('#f_tipo').value, valor:v, abono:a,
       aCobrar:Math.max(0,v-a), quienRealiza:worker,
@@ -715,6 +722,31 @@ function mountServiceForm(host){
   };
 }
 function refreshKpis(){ if(VIEW==='inicio') renderInicio(document.getElementById('main')); }
+function userByName(name){ return DB.users.find(u=>u.name===name); }
+function creatorAvatar(a){
+  const u=userByName(a.createdBy);
+  if(u) return u.photo?`<img class="mini-av" src="${u.photo}" alt="" title="Agendó: ${esc(u.name)}">`:`<span class="mini-av" title="Agendó: ${esc(u.name)}">${initials(u.name)}</span>`;
+  if(a.fromCalendar||a.createdBy==='Google Calendar') return `<span class="mini-av" style="background:var(--peacock);font-size:13px" title="Desde Google Calendar">📅</span>`;
+  return `<span class="mini-av" style="background:var(--muted)" title="Agendó: ${esc(a.createdBy||'—')}">${initials(a.createdBy||'?')}</span>`;
+}
+/* Autocompletar de clientas por nombre o celular */
+function mountClientAutocomplete(input, listEl, telInput){
+  const all=clientIndex();
+  function hide(){ listEl.classList.add('hidden'); listEl.innerHTML=''; }
+  function show(){
+    const q=input.value.trim().toLowerCase();
+    let items = q ? all.filter(c=>c.name.toLowerCase().includes(q)||(c.tel||'').includes(q)) : all.slice();
+    items=items.slice(0,8);
+    if(!items.length){ hide(); return; }
+    listEl.innerHTML=items.map(c=>`<div class="ac-item" data-name="${esc(c.name)}" data-tel="${esc(c.tel||'')}"><span>${esc(c.name)}</span><span class="tel">${esc(c.tel||'')}</span></div>`).join('');
+    listEl.classList.remove('hidden');
+    listEl.querySelectorAll('.ac-item').forEach(it=>it.onmousedown=e=>{ e.preventDefault();
+      input.value=it.dataset.name; if(telInput && it.dataset.tel) telInput.value=it.dataset.tel; hide(); });
+  }
+  input.addEventListener('input',show);
+  input.addEventListener('focus',show);
+  input.addEventListener('blur',()=>setTimeout(hide,150));
+}
 
 function renderTodayTable(){
   const host=document.getElementById('todayTable'); if(!host) return;
@@ -905,8 +937,9 @@ function openDay(iso){
   const evs=DB.appointments.filter(a=>a.fecha===iso).sort((a,b)=>(a.hora||"").localeCompare(b.hora||""));
   const d=new Date(iso+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
   const body = evs.length ? `<div class="table-wrap"><table>
-    <thead><tr><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Contactar</th></tr></thead>
+    <thead><tr><th>Agendó</th><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Contactar</th></tr></thead>
     <tbody>${evs.map(a=>`<tr>
+      <td>${creatorAvatar(a)}</td>
       <td><strong>${esc(a.hora)}</strong></td>
       <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}</td>
       <td>${a.telefono?esc(a.telefono):'<span style="color:var(--muted)">—</span>'}</td>
@@ -990,6 +1023,7 @@ function setPreset(k){
   const t=new Date(); statMode=k;
   if(k==='all'){ statFrom=''; statTo=''; }
   else if(k==='today'){ statFrom=statTo=todayISO(); }
+  else if(k==='yesterday'){ statFrom=statTo=localISO(new Date(Date.now()-86400000)); }
   else if(k==='week'){ const [a,b]=weekRange(t); statFrom=a; statTo=b; }
   else if(k==='month'){ statFrom=localISO(new Date(t.getFullYear(),t.getMonth(),1)); statTo=localISO(new Date(t.getFullYear(),t.getMonth()+1,0)); }
   else if(k==='year'){ statFrom=t.getFullYear()+'-01-01'; statTo=t.getFullYear()+'-12-31'; }
@@ -1003,7 +1037,7 @@ function renderStats(m){
   const clientas=new Set(rows.map(r=>(r.cliente||'').trim().toLowerCase()).filter(Boolean)).size;
   const abonos=rows.reduce((a,r)=>a+(r.abono||0),0);
   const workerOpts=['<option value="__all">👩‍🎨 Todas las trabajadoras</option>'].concat(DB.workers.map(w=>`<option value="${esc(w.name)}" ${statWorker===w.name?'selected':''}>${esc(w.name)}</option>`)).join('');
-  const presets=[['all','Todo'],['today','Hoy'],['week','Semana'],['month','Mes'],['year','Año'],['custom','Personalizado']];
+  const presets=[['all','Todo'],['today','Hoy'],['yesterday','Ayer'],['week','Semana'],['month','Mes'],['year','Año'],['custom','Personalizado']];
   const rangeTxt = (!statFrom&&!statTo)?'Todo el historial':(statFrom===statTo?('Día: '+fmtNice(statFrom)):((statFrom?fmtNice(statFrom):'inicio')+'  →  '+(statTo?fmtNice(statTo):'hoy')));
   m.innerHTML=`<div class="view">
     <div class="eyebrow">Estadísticas</div>
