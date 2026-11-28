@@ -1,5 +1,5 @@
 {
-  "version": "1.19.0",
+  "version": "1.19.1",
   "date": "2026-11-28",
-  "notes": "Al tocar un dia en el calendario se ve una linea de tiempo por trabajadora con las horas ocupadas y libres."
+  "notes": "En Reservar Cita se muestra el horario de la trabajadora con el hueco elegido en verde (cabe) o rojo (choca)."
 }

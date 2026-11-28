@@ -262,6 +262,8 @@ tbody tr:hover{background:#fdf5f1}
 .sched-track{position:relative;flex:1;height:30px;background:var(--cream);border-radius:8px;border:1px solid var(--line)}
 .sched-block{position:absolute;top:2px;bottom:2px;border-radius:6px;color:#fff;font-size:10px;font-weight:600;padding:0 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:flex;align-items:center;box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .sched-free{position:absolute;left:9px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--ok)}
+.sched-prop{position:absolute;top:2px;bottom:2px;border-radius:6px;border:2px dashed var(--ok);background:rgba(76,167,115,.16);font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#2f8f5b;z-index:2}
+.sched-prop.bad{border-color:var(--danger);background:rgba(207,91,91,.2);color:#c15b5b}
 .legend{display:flex;gap:16px;flex-wrap:wrap;margin:14px 0 4px;font-size:12.5px}
 .legend span{display:flex;align-items:center;gap:7px}
 .legend i{width:14px;height:14px;border-radius:5px;display:inline-block}
@@ -359,7 +361,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.19.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.19.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -558,6 +560,27 @@ function renderDaySchedule(iso){
   const rows=DB.workers.map(w=>rowHTML(w.name, WORKER_COLOR_HEX[w.color]||'#ccc', groups[w.name]));
   if(otras.length) rows.push(rowHTML('Sin trabajadora','#bbb',otras));
   return `<h3 style="font-size:15px;margin:0 0 10px">🕐 Horario del día</h3><div class="sched"><div class="sched-hours">${hours}</div>${rows.join('')}</div><div class="hr"></div>`;
+}
+/* Horario de UNA trabajadora + el hueco que se está eligiendo (verde cabe / rojo choca) */
+function renderWorkerSchedule(worker, fecha, propIni, propFin, excludeId){
+  if(!worker||!fecha) return '<div class="page-sub" style="margin:0">Elige trabajadora y fecha para ver su horario y los huecos libres.</div>';
+  const evs=DB.appointments.filter(a=>a.trabajadora===worker && a.fecha===fecha && a.hora && a.id!==excludeId);
+  let minS=8*60, maxE=19*60;
+  evs.forEach(a=>{ const s=timeToMin(a.hora), e=timeToMin(apEnd(a)); if(s!=null)minS=Math.min(minS,s); if(e!=null)maxE=Math.max(maxE,e); });
+  if(propIni){ const s=timeToMin(propIni); let e=timeToMin(propFin); if(e==null)e=s+60; minS=Math.min(minS,s); maxE=Math.max(maxE,e); }
+  minS=Math.floor(minS/60)*60; maxE=Math.ceil(maxE/60)*60; const span=Math.max(60,maxE-minS);
+  let hours=''; for(let h=minS;h<=maxE;h+=120){ hours+=`<span class="sched-hour" style="left:${(h-minS)/span*100}%">${String(Math.floor(h/60)).padStart(2,'0')}:00</span>`; }
+  const blocks=evs.map(a=>{ const s=timeToMin(a.hora); let e=timeToMin(apEnd(a)); if(e==null||e<=s)e=s+60;
+    const left=Math.max(0,(s-minS)/span*100), width=Math.max(2,(Math.min(e,maxE)-s)/span*100);
+    return `<div class="sched-block" style="left:${left}%;width:${width}%;background:${WORKER_COLOR_HEX[appointmentColor(a)]}" title="${horaRange(a)} · ${esc(a.nombre)} · ${esc(a.servicio||'')}">${esc(a.hora)} ${esc(a.nombre)}</div>`;
+  }).join('');
+  let prop='';
+  if(propIni){ const s=timeToMin(propIni); let e=timeToMin(propFin); if(e==null||e<=s)e=s+60;
+    const left=Math.max(0,(s-minS)/span*100), width=Math.max(3,(Math.min(e,maxE)-s)/span*100);
+    const bad=!!findConflict(worker,fecha,propIni,propFin,excludeId);
+    prop=`<div class="sched-prop ${bad?'bad':''}" style="left:${left}%;width:${width}%" title="Esta cita">${esc(propIni)}</div>`;
+  }
+  return `<div class="page-sub" style="margin:0 0 6px">Horario de <strong>${esc(worker)}</strong> · ${evs.length} cita(s)</div><div class="sched"><div class="sched-hours">${hours}</div><div class="sched-row"><div class="sched-name"><span class="worker-dot" style="background:${WORKER_COLOR_HEX[(workerByName(worker)||{}).color]||'#ccc'}"></span>${esc(worker)}</div><div class="sched-track">${blocks}${prop}${!evs.length?'<span class="sched-free">libre todo el día</span>':''}</div></div></div>`;
 }
 /* Busca la cita (reserva) de una clienta: prioriza hoy, luego próxima, luego reciente. Ignora las ya atendidas. */
 function findCitaForClient(name){
@@ -996,7 +1019,8 @@ function openReservar(preFecha){
       <div class="field"><label class="lab">¿Cómo pagó el abono?</label><select id="r_abonoTipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
     </div>
     <div class="color-preview" id="colorPrev"></div>
-    <div id="r_conflict"></div>`;
+    <div id="r_conflict"></div>
+    <div id="r_sched" style="margin-top:12px"></div>`;
   openModal("Reservar Cita","📅",body,[
     {label:"💾 Guardar cita", cls:"btn-rose", id:"r_save"}
   ], ()=>{
@@ -1007,9 +1031,11 @@ function openReservar(preFecha){
     const rNom=q('#r_nombre'), rTel=q('#r_tel');
     mountClientSearch(rNom, q('#r_nombre_ac'), rNom, rTel);
     mountClientSearch(rTel, q('#r_tel_ac'), rNom, rTel);
+    const schedEl=q('#r_sched');
     function checkConflict(){
       const c=findConflict(worker.value, fecha.value, hora.value, horaFin.value, null);
       confEl.innerHTML = c ? `<div class="color-preview" style="background:#fdeaea;color:#c15b5b;margin-top:10px"><strong>${conflictMsg(c)}</strong></div>` : '';
+      schedEl.innerHTML = renderWorkerSchedule(worker.value, fecha.value, hora.value, horaFin.value, null);
     }
     function recalcFin(){ if(svc.value) horaFin.value=addMinutes(hora.value, durationOf(svc.value)); checkConflict(); }
     horaFin.onchange=checkConflict; fecha.onchange=checkConflict;
@@ -1024,6 +1050,7 @@ function openReservar(preFecha){
       abNo.classList.toggle('on',!v); abNo.classList.toggle('abono-no',!v); abWrap.style.display=v?'':'none'; updatePrev(); }
     abSi.onclick=()=>setAbono(true); abNo.onclick=()=>setAbono(false); worker.onchange=()=>{ updatePrev(); checkConflict(); };
     setAbono(false);
+    checkConflict();
 
     q('#r_save').onclick=()=>{
       const nombre=q('#r_nombre').value.trim();
