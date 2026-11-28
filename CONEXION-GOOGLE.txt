@@ -46,11 +46,22 @@ PASO 3 · Publicar como aplicación web
        es seguro.)
   12. Copia la "URL de la aplicación web" (termina en /exec).
 
-PASO 4 · Pegar el enlace en el programa
+PASO 4 · Pegar el enlace en el programa E IMPORTAR TODO
   13. Abre el programa → Ajustes (contraseña) → "☁️ Nube y respaldo".
   14. Pega la URL en "Enlace del Apps Script" → "Guardar enlace".
-  15. Clic en "🔌 Probar conexión". Debe decir "¡Conexión OK!".
-  ¡Listo! Desde ahora cada servicio y cada cita se suben solos.
+  15. Clic en "🔌 Probar conexión".
+  16. Al conectar bien, te preguntará: "¿Traer todo el histórico?"
+      → toca "📥 Sí, traer todo el histórico". El programa importa
+        TODOS los servicios de todas las pestañas de meses del Sheet.
+      (También puedes hacerlo cuando quieras con "Traer datos desde Google".)
+  ¡Listo! Ya ves todas las estadísticas, y desde ahora cada servicio y
+  cada cita nuevos se suben solos a la nube.
+
+  IMPORTANTE: esta es la forma recomendada de cargar el histórico
+  (desde la nube, no desde el Excel local). Si ya publicaste una versión
+  anterior del Code.gs, vuelve a Apps Script → "Implementar → Gestionar
+  implementaciones → editar (lápiz) → Versión: Nueva → Implementar" para
+  que tome la versión nueva del conector (lee bien las fechas agrupadas).
 
   NOTA: cada vez que publiques una ACTUALIZACIÓN del Code.gs, en
   Apps Script usa "Implementar → Gestionar implementaciones →

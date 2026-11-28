@@ -32,25 +32,33 @@ function doGet(e){
   return responder({ok:true, service:'Leidy Madrid Studio', version:'1.0', time:new Date().toISOString(), pong:true}, cb);
 }
 
-/* Devuelve todos los servicios guardados en las hojas de los meses.
-   Sirve para recuperar datos o sincronizar otro computador desde Google. */
+/* Devuelve TODO el histórico de servicios de las hojas de los meses.
+   - Arrastra la fecha hacia abajo (en el Excel la fecha solo está en la 1ª fila del día).
+   - Da un id estable por posición a las filas antiguas (sin id en la columna A),
+     para no perder servicios repetidos al importar. */
 function leerServicios(){
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var out = [];
   MESES.forEach(function(m){
     var sh = ss.getSheetByName(m); if(!sh) return;
     var max = sh.getMaxRows(); if(max < 8) return;
-    var vals = sh.getRange(8,1,max-7,13).getValues(); // A..M
-    vals.forEach(function(r){
-      if(!r[4]) return; // sin cliente (columna E) => fila vacía
+    var vals = sh.getRange(8,1,max-7,13).getValues(); // A..M desde la fila 8
+    var lastDate = '';
+    for(var i=0;i<vals.length;i++){
+      var r = vals[i];
+      var d = fmtFecha(r[2]); if(d) lastDate = d;
+      var cliente = r[4];
+      if(cliente === '' || cliente == null) continue; // fila sin cliente
+      var id = (r[0] !== '' && r[0] != null) ? String(r[0]) : ('x-' + m + '-' + (8 + i));
       out.push({
-        id: r[0] || '',
-        date: fmtFecha(r[2]),
-        cedula: r[3], cliente: r[4], celular: r[5], servicio: r[6],
-        tipo: r[7], valor: Number(r[8])||0, abono: Number(r[9])||0,
-        aCobrar: Number(r[10])||0, quienRealiza: r[11]
+        id: id,
+        date: lastDate,
+        cedula: (r[3]==null?'':r[3]), cliente: cliente, celular: (r[5]==null?'':r[5]),
+        servicio: (r[6]==null?'':String(r[6]).trim()), tipo: (r[7]==null?'':String(r[7]).trim()),
+        valor: Number(r[8])||0, abono: Number(r[9])||0, aCobrar: Number(r[10])||0,
+        quienRealiza: (r[11]==null?'':String(r[11]).trim())
       });
-    });
+    }
   });
   return {ok:true, servicios: out};
 }

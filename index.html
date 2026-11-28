@@ -334,7 +334,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.7.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.8.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1198,7 +1198,7 @@ function renderSettingsPanel(p){
 function settingsNube(p){
   const s=DB.settings; const pend=pendingCount();
   p.innerHTML=`<h2 style="font-size:19px">☁️ Conexión con Google</h2>
-  <p class="page-sub">Pega el enlace de tu Apps Script (Google Sheets + Calendar). Guía: archivo <strong>CONEXION-GOOGLE.txt</strong>. Todo funciona sin internet; esto solo sube una copia a la nube cuando hay conexión.</p>
+  <p class="page-sub">Pega el enlace de tu Apps Script (Google Sheets + Calendar) y toca <strong>Probar conexión</strong>: al conectar te ofrece <strong>traer todo el histórico</strong> del Sheet. Guía: archivo <strong>CONEXION-GOOGLE.txt</strong>. Todo funciona sin internet; la nube se usa cuando hay conexión.</p>
   <div class="field col-2"><label class="lab">Enlace del Apps Script (termina en /exec)</label><input id="n_sync" value="${esc(s.syncUrl||'')}" placeholder="https://script.google.com/macros/s/..../exec"></div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
     <button class="btn btn-rose btn-sm" id="n_save">💾 Guardar enlace</button>
@@ -1712,7 +1712,7 @@ function testSync(){
   const s=document.createElement("script");
   const timer=setTimeout(()=>{ if(!done){ cleanup(); toast("No respondió. Revisa el enlace o la implementación.","err"); } },9000);
   function cleanup(){ done=true; clearTimeout(timer); try{delete window[cb];}catch(e){} s.remove(); }
-  window[cb]=res=>{ cleanup(); (res&&res.ok)?toast("¡Conexión con Google OK! ✓","ok"):toast("Respondió con error","err"); };
+  window[cb]=res=>{ cleanup(); if(res&&res.ok){ offerImportFromGoogle(); } else toast("Respondió con error","err"); };
   s.onerror=()=>{ if(!done){ cleanup(); toast("No se pudo conectar al enlace","err"); } };
   s.src=url+(url.includes("?")?"&":"?")+"action=ping&callback="+cb;
   document.body.appendChild(s);
@@ -1729,8 +1729,8 @@ function pullFromGoogle(){
   window[cb]=res=>{ cleanup();
     if(!res||!res.ok||!res.servicios){ toast("No se pudo traer datos","err"); return; }
     let added=0; const existing=new Set(DB.serviceLog.map(r=>r.id||keyOf(r)));
-    res.servicios.forEach(r=>{ const k=r.id||keyOf(r); if(existing.has(k)) return;
-      DB.serviceLog.push(Object.assign({}, r, {id:r.id||uid(), synced:true, createdBy:"Google", imported:true, ts:Date.now()})); existing.add(k); added++; });
+    res.servicios.forEach(r=>{ if(!r.date||!r.servicio||!r.cliente) return; const k=r.id||keyOf(r); if(existing.has(k)) return;
+      DB.serviceLog.push(Object.assign({}, r, {id:r.id||uid(), tipo:(r.tipo||'').toUpperCase(), synced:true, createdBy:"Google", imported:true, ts:Date.now()})); existing.add(k); added++; });
     save(); updateSyncBadge();
     toast(added?("Traídos de Google: "+added+" servicio(s) ✓"):"Ya tenías todo lo de Google ✓","ok");
     if(VIEW==='clientas') renderClientas(document.getElementById('main'));
@@ -1740,6 +1740,14 @@ function pullFromGoogle(){
   s.onerror=()=>{ if(!done){ cleanup(); toast("No se pudo conectar","err"); } };
   s.src=url+(url.includes("?")?"&":"?")+"action=pull&callback="+cb;
   document.body.appendChild(s);
+}
+function offerImportFromGoogle(){
+  const n=DB.serviceLog.length;
+  openModal("¡Conexión exitosa! ✓","☁️",
+    `<p>La conexión con tu Google Sheet funciona. ¿Quieres <strong>traer todo el histórico</strong> del Sheet al programa ahora?</p>
+     <p class="page-sub">Se importarán los servicios de todas las pestañas de meses. ${n?('Ya tienes '+n+' registro(s); solo se agregarán los que falten.'):''} También puedes hacerlo cuando quieras con el botón "Traer datos desde Google".</p>`,
+    [{label:"📥 Sí, traer todo el histórico",cls:"btn-rose",id:"imp_yes"},{label:"Ahora no",cls:"btn-ghost",id:"imp_no"}],
+    ()=>{ q('#imp_no').onclick=closeModal; q('#imp_yes').onclick=()=>{ closeModal(); pullFromGoogle(); }; });
 }
 function updateSyncBadge(){
   const el=document.getElementById('syncStatus'); if(!el) return;
