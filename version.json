@@ -1,5 +1,5 @@
 {
-  "version": "1.17.0",
+  "version": "1.18.0",
   "date": "2026-11-28",
-  "notes": "Al registrar servicio y elegir una clienta con reserva, se carga su servicio y su abono (con tipo efectivo/transferencia) y se descuenta del total. La reserva se marca como atendida."
+  "notes": "Control de horarios: avisa y no deja reservar si la trabajadora ya esta ocupada en ese horario (choque de citas)."
 }

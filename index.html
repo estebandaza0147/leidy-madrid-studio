@@ -351,7 +351,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.17.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.18.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -515,6 +515,21 @@ function durationOf(name){ const s=DB.services.find(x=>x.name===name); return s&
 function addMinutes(hhmm, mins){ if(!hhmm) return ''; const p=hhmm.split(':'); let t=(+p[0])*60+(+p[1])+(+mins||0); t=((t%1440)+1440)%1440; return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'); }
 function fmtDur(m){ m=+m||0; const h=Math.floor(m/60), mm=m%60; return (h?h+'h':'')+(h&&mm?' ':'')+(mm?mm+'min':'')||'0min'; }
 function horaRange(a){ const h=esc(a.hora||''); return a.horaFin?(h+' – '+esc(a.horaFin)):h; }
+/* --- Control de choques de horario por trabajadora --- */
+function timeToMin(hhmm){ if(!hhmm) return null; const p=String(hhmm).split(':'); return (+p[0])*60+(+p[1]); }
+function apEnd(a){ return a.horaFin || addMinutes(a.hora, durationOf(a.servicio)||60); }
+function findConflict(worker, fecha, hIni, hFin, excludeId){
+  if(!worker || !fecha || !hIni) return null;
+  const s1=timeToMin(hIni); let e1=timeToMin(hFin); if(e1==null||e1<=s1) e1=s1+60;
+  for(const a of DB.appointments){
+    if(a.id===excludeId) continue;
+    if(a.trabajadora!==worker || a.fecha!==fecha || !a.hora) continue;
+    const s2=timeToMin(a.hora); let e2=timeToMin(apEnd(a)); if(e2==null||e2<=s2) e2=s2+60;
+    if(s1<e2 && s2<e1) return a;   // se solapan
+  }
+  return null;
+}
+function conflictMsg(c){ return `⚠️ ${esc(c.trabajadora)} ya está ocupada: ${esc(c.hora)}–${esc(apEnd(c))} con ${esc(c.nombre)} (${esc(c.servicio||'cita')}).`; }
 /* Busca la cita (reserva) de una clienta: prioriza hoy, luego próxima, luego reciente. Ignora las ya atendidas. */
 function findCitaForClient(name){
   const k=(name||'').trim().toLowerCase(); if(!k) return null;
@@ -951,17 +966,24 @@ function openReservar(preFecha){
       <div class="field"><label class="lab">¿Con cuánto dinero?</label><input id="r_abonoVal" type="number" value="0" placeholder="0"></div>
       <div class="field"><label class="lab">¿Cómo pagó el abono?</label><select id="r_abonoTipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
     </div>
-    <div class="color-preview" id="colorPrev"></div>`;
+    <div class="color-preview" id="colorPrev"></div>
+    <div id="r_conflict"></div>`;
   openModal("Reservar Cita","📅",body,[
     {label:"💾 Guardar cita", cls:"btn-rose", id:"r_save"}
   ], ()=>{
     let abono=false;
     const svc=q('#r_svc'), valor=q('#r_valor'), worker=q('#r_worker'), hora=q('#r_hora'), horaFin=q('#r_horaFin'),
-          abNo=q('#ab_no'), abSi=q('#ab_si'), abWrap=q('#abonoWrap'), abVal=q('#r_abonoVal'), prev=q('#colorPrev');
+          abNo=q('#ab_no'), abSi=q('#ab_si'), abWrap=q('#abonoWrap'), abVal=q('#r_abonoVal'), prev=q('#colorPrev'),
+          fecha=q('#r_fecha'), confEl=q('#r_conflict');
     const rNom=q('#r_nombre'), rTel=q('#r_tel');
     mountClientSearch(rNom, q('#r_nombre_ac'), rNom, rTel);
     mountClientSearch(rTel, q('#r_tel_ac'), rNom, rTel);
-    function recalcFin(){ if(svc.value) horaFin.value=addMinutes(hora.value, durationOf(svc.value)); }
+    function checkConflict(){
+      const c=findConflict(worker.value, fecha.value, hora.value, horaFin.value, null);
+      confEl.innerHTML = c ? `<div class="color-preview" style="background:#fdeaea;color:#c15b5b;margin-top:10px"><strong>${conflictMsg(c)}</strong></div>` : '';
+    }
+    function recalcFin(){ if(svc.value) horaFin.value=addMinutes(hora.value, durationOf(svc.value)); checkConflict(); }
+    horaFin.onchange=checkConflict; fecha.onchange=checkConflict;
     svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); recalcFin(); };
     hora.onchange=recalcFin;
     function updatePrev(){
@@ -971,7 +993,7 @@ function openReservar(preFecha){
     }
     function setAbono(v){ abono=v; abSi.classList.toggle('on',v); abSi.classList.toggle('abono-si',v);
       abNo.classList.toggle('on',!v); abNo.classList.toggle('abono-no',!v); abWrap.style.display=v?'':'none'; updatePrev(); }
-    abSi.onclick=()=>setAbono(true); abNo.onclick=()=>setAbono(false); worker.onchange=updatePrev;
+    abSi.onclick=()=>setAbono(true); abNo.onclick=()=>setAbono(false); worker.onchange=()=>{ updatePrev(); checkConflict(); };
     setAbono(false);
 
     q('#r_save').onclick=()=>{
@@ -979,6 +1001,8 @@ function openReservar(preFecha){
       if(!nombre){ toast("Escribe el nombre","err"); return; }
       if(!svc.value){ toast("Elige un servicio","err"); return; }
       if(!worker.value){ toast("Elige la trabajadora","err"); return; }
+      const conf=findConflict(worker.value, fecha.value, hora.value, horaFin.value, null);
+      if(conf){ toast(conflictMsg(conf).replace('⚠️ ',''),"err"); checkConflict(); return; }
       const ap={ id:uid(), nombre, telefono:q('#r_tel').value.trim(), fecha:q('#r_fecha').value,
         hora:hora.value, horaFin:horaFin.value, servicio:svc.value, trabajadora:worker.value, valor:+valor.value||priceOf(svc.value),
         abono, abonoValor:abono?(+abVal.value||0):0, abonoTipo:abono?q('#r_abonoTipo').value:'', estado:"agendada", createdBy:CURRENT.name, ts:Date.now(), synced:false };
@@ -1091,6 +1115,8 @@ function openEditAppointment(id){
     q('#e_x').onclick=closeModal;
     q('#e_save').onclick=()=>{
       const nombre=q('#e_nombre').value.trim(); if(!nombre){ toast("Escribe el nombre","err"); return; }
+      const conf=findConflict(worker.value, q('#e_fecha').value||ap.fecha, hora.value, horaFin.value, ap.id);
+      if(conf){ toast(conflictMsg(conf).replace('⚠️ ',''),"err"); return; }
       ap.nombre=nombre; ap.telefono=q('#e_tel').value.trim(); ap.fecha=q('#e_fecha').value||ap.fecha;
       ap.hora=hora.value||ap.hora; ap.horaFin=horaFin.value||ap.horaFin; ap.trabajadora=worker.value; ap.servicio=svc.value||ap.servicio;
       ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; ap.abonoTipo=abono?q('#e_abonoTipo').value:''; if(ap.calColor) delete ap.calColor;
