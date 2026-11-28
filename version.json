@@ -1,5 +1,5 @@
 {
-  "version": "1.12.0",
+  "version": "1.12.1",
   "date": "2026-11-28",
-  "notes": "Registrar servicio con varias filas (+ Agregar otro servicio). Quitada la Meta del mes del inicio. Nuevo contenedor de Citas de hoy en el inicio con WhatsApp, editar y eliminar."
+  "notes": "Al reservar/editar cita, el abono permite elegir si fue en efectivo o transferencia."
 }

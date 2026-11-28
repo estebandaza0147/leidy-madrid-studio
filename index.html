@@ -351,7 +351,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.11.2";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.12.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -862,7 +862,10 @@ function openReservar(preFecha){
       <button type="button" class="chip" id="ab_no">No ha abonado</button>
       <button type="button" class="chip" id="ab_si">Sí abonó</button>
     </div>
-    <div class="field" id="abonoWrap" style="margin-top:12px;max-width:240px"><label class="lab">¿Con cuánto dinero?</label><input id="r_abonoVal" type="number" value="0" placeholder="0"></div>
+    <div id="abonoWrap" class="form-grid" style="margin-top:12px;max-width:440px">
+      <div class="field"><label class="lab">¿Con cuánto dinero?</label><input id="r_abonoVal" type="number" value="0" placeholder="0"></div>
+      <div class="field"><label class="lab">¿Cómo pagó el abono?</label><select id="r_abonoTipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
+    </div>
     <div class="color-preview" id="colorPrev"></div>`;
   openModal("Reservar Cita","📅",body,[
     {label:"Enviar lista de servicios (WhatsApp)", cls:"btn-ghost", id:"r_wa"},
@@ -883,7 +886,7 @@ function openReservar(preFecha){
       prev.innerHTML=`<div class="color-swatch" style="background:${WORKER_COLOR_HEX[col]}"></div><div><strong>Color en el calendario:</strong> ${label}</div>`;
     }
     function setAbono(v){ abono=v; abSi.classList.toggle('on',v); abSi.classList.toggle('abono-si',v);
-      abNo.classList.toggle('on',!v); abNo.classList.toggle('abono-no',!v); abWrap.style.display=v?'flex':'none'; updatePrev(); }
+      abNo.classList.toggle('on',!v); abNo.classList.toggle('abono-no',!v); abWrap.style.display=v?'':'none'; updatePrev(); }
     abSi.onclick=()=>setAbono(true); abNo.onclick=()=>setAbono(false); worker.onchange=updatePrev;
     setAbono(false);
 
@@ -894,7 +897,7 @@ function openReservar(preFecha){
       if(!worker.value){ toast("Elige la trabajadora","err"); return; }
       const ap={ id:uid(), nombre, telefono:q('#r_tel').value.trim(), fecha:q('#r_fecha').value,
         hora:q('#r_hora').value, servicio:svc.value, trabajadora:worker.value, valor:+valor.value||priceOf(svc.value),
-        abono, abonoValor:abono?(+abVal.value||0):0, estado:"agendada", createdBy:CURRENT.name, ts:Date.now(), synced:false };
+        abono, abonoValor:abono?(+abVal.value||0):0, abonoTipo:abono?q('#r_abonoTipo').value:'', estado:"agendada", createdBy:CURRENT.name, ts:Date.now(), synced:false };
       DB.appointments.push(ap); upsertClient(nombre, q('#r_tel').value.trim()); save(); closeModal(); toast("Cita agendada ✓","ok");
       pushAppointment(ap);
       if(VIEW==='agenda') renderAgenda(document.getElementById('main'));
@@ -996,7 +999,10 @@ function openEditAppointment(id){
       <button type="button" class="chip" id="eab_no">No ha abonado</button>
       <button type="button" class="chip" id="eab_si">Sí abonó</button>
     </div>
-    <div class="field" id="eabonoWrap" style="margin-top:12px;max-width:240px"><label class="lab">¿Con cuánto?</label><input id="e_abonoVal" type="number" value="${ap.abonoValor||0}"></div>
+    <div id="eabonoWrap" class="form-grid" style="margin-top:12px;max-width:440px">
+      <div class="field"><label class="lab">¿Con cuánto?</label><input id="e_abonoVal" type="number" value="${ap.abonoValor||0}"></div>
+      <div class="field"><label class="lab">¿Cómo pagó el abono?</label><select id="e_abonoTipo">${DB.paymentTypes.map(t=>`<option ${t===ap.abonoTipo?'selected':''}>${esc(t)}</option>`).join("")}</select></div>
+    </div>
     <div class="color-preview" id="ecolorPrev"></div>`;
   const foot=[{label:"💾 Guardar cambios",cls:"btn-rose",id:"e_save"}];
   if(isAdmin()) foot.unshift({label:"🗑️ Eliminar",cls:"btn-danger",id:"e_del"});
@@ -1009,7 +1015,7 @@ function openEditAppointment(id){
       const names={peacock:'Azul · sin abono',flamingo:'Flamingo',grape:'Uva'};
       prev.innerHTML=`<div class="color-swatch" style="background:${WORKER_COLOR_HEX[col]}"></div><div><strong>Color en el calendario:</strong> ${names[col]||col}${worker.value?(' · '+esc(worker.value)):''}</div>`;
     }
-    function setAbono(v){ abono=v; abSi.classList.toggle('on',v);abSi.classList.toggle('abono-si',v);abNo.classList.toggle('on',!v);abNo.classList.toggle('abono-no',!v);abWrap.style.display=v?'flex':'none';updatePrev(); }
+    function setAbono(v){ abono=v; abSi.classList.toggle('on',v);abSi.classList.toggle('abono-si',v);abNo.classList.toggle('on',!v);abNo.classList.toggle('abono-no',!v);abWrap.style.display=v?'':'none';updatePrev(); }
     abSi.onclick=()=>setAbono(true);abNo.onclick=()=>setAbono(false);worker.onchange=updatePrev;
     setAbono(abono);
     q('#e_x').onclick=closeModal;
@@ -1017,7 +1023,7 @@ function openEditAppointment(id){
       const nombre=q('#e_nombre').value.trim(); if(!nombre){ toast("Escribe el nombre","err"); return; }
       ap.nombre=nombre; ap.telefono=q('#e_tel').value.trim(); ap.fecha=q('#e_fecha').value||ap.fecha;
       ap.hora=q('#e_hora').value||ap.hora; ap.trabajadora=worker.value; ap.servicio=svc.value||ap.servicio;
-      ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; if(ap.calColor) delete ap.calColor;
+      ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; ap.abonoTipo=abono?q('#e_abonoTipo').value:''; if(ap.calColor) delete ap.calColor;
       save(); closeModal(); toast("Cita actualizada ✓","ok");
       if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
     };
