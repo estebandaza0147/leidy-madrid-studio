@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "date": "2026-11-27",
-  "notes": "Clientas: agregar manualmente con foto. Usuarios en una fila, contraseña visible o removible. Traer datos desde Google. Respaldo ULTIMO + diario."
+  "notes": "Cada clienta ahora tiene su historial de citas agendadas, además del de servicios, y botón para agendar una cita desde su ficha."
 }
