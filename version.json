@@ -1,5 +1,5 @@
 {
-  "version": "1.8.0",
-  "date": "2026-11-27",
-  "notes": "Al conectar el Google Sheet, el programa ofrece traer todo el histórico desde la nube. El conector lee bien las fechas agrupadas y evita duplicados."
+  "version": "1.8.1",
+  "date": "2026-11-28",
+  "notes": "Mas tiempo de espera al traer el historico desde Google (hasta 1 minuto), para Sheets grandes."
 }

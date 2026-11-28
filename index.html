@@ -334,7 +334,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.8.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.8.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1710,7 +1710,7 @@ function testSync(){
   toast("Probando conexión…");
   const cb="lmcb_"+Date.now(); let done=false;
   const s=document.createElement("script");
-  const timer=setTimeout(()=>{ if(!done){ cleanup(); toast("No respondió. Revisa el enlace o la implementación.","err"); } },9000);
+  const timer=setTimeout(()=>{ if(!done){ cleanup(); toast("No respondió. Revisa el enlace o la implementación.","err"); } },20000);
   function cleanup(){ done=true; clearTimeout(timer); try{delete window[cb];}catch(e){} s.remove(); }
   window[cb]=res=>{ cleanup(); if(res&&res.ok){ offerImportFromGoogle(); } else toast("Respondió con error","err"); };
   s.onerror=()=>{ if(!done){ cleanup(); toast("No se pudo conectar al enlace","err"); } };
@@ -1721,10 +1721,10 @@ function keyOf(r){ return [r.date,r.cliente,r.servicio,r.valor].join("|").toLowe
 function pullFromGoogle(){
   const url=DB.settings.syncUrl; if(!url){ toast("Configura el enlace de Google primero","err"); return; }
   if(!navigator.onLine){ toast("Sin internet","err"); return; }
-  toast("Trayendo datos desde Google…");
+  toast("Trayendo datos… puede tardar hasta 1 minuto ⏳");
   const cb="lmpull_"+Date.now(); let done=false;
   const s=document.createElement("script");
-  const timer=setTimeout(()=>{ if(!done){ cleanup(); toast("No respondió. Revisa el enlace.","err"); } },15000);
+  const timer=setTimeout(()=>{ if(!done){ cleanup(); toast("Tardó demasiado. Revisa tu internet e inténtalo otra vez.","err"); } },90000);
   function cleanup(){ done=true; clearTimeout(timer); try{delete window[cb];}catch(e){} s.remove(); }
   window[cb]=res=>{ cleanup();
     if(!res||!res.ok||!res.servicios){ toast("No se pudo traer datos","err"); return; }
