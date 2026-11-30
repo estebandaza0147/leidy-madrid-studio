@@ -388,7 +388,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.32.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.32.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1857,7 +1857,7 @@ function exportActivityCSV(){
 /* ============================ AJUSTES ============================ */
 let settingsUnlocked=false, settingsTab="usuarios";
 function renderAjustes(m){
-  if(CURRENT.rol!=='admin' && !settingsUnlocked){
+  if(!isAdmin() && !settingsUnlocked){
     m.innerHTML=`<div class="view" style="max-width:420px;margin:40px auto"><div class="card pad" style="text-align:center">
       <div style="font-size:40px">🔐</div>
       <h2 style="font-size:22px;margin:10px 0">Panel de Ajustes</h2>
