@@ -186,6 +186,10 @@ td{padding:11px 13px;border-bottom:1px solid #f3e6df;vertical-align:middle}
 tr:last-child td{border-bottom:none}
 tbody tr{transition:.15s}
 tbody tr:hover{background:#fdf5f1}
+/* Fila con el color de la trabajadora: barra lateral + tinte suave */
+tbody tr.wrow > td{background:var(--rcbg,transparent)}
+tbody tr.wrow > td:first-child{border-left:5px solid var(--rc,transparent)}
+tbody tr.wrow:hover > td{background:#fdf5f1}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600}
 .tag-ef{background:#eef7f0;color:#3c8c5e} .tag-tr{background:#eef3fb;color:#3d6bb0}
@@ -366,7 +370,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.26.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.27.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -534,6 +538,12 @@ function fmtDur(m){ m=+m||0; const h=Math.floor(m/60), mm=m%60; return (h?h+'h':
 function horaRange(a){ const h=esc(a.hora||''); return a.horaFin?(h+' – '+esc(a.horaFin)):h; }
 /* Nota de la cita: línea pequeña para mostrar bajo el nombre en tablas/listas. */
 function notaLine(a){ return (a&&a.nota) ? `<br><span class="nota-mini">📝 ${esc(a.nota)}</span>` : ''; }
+/* Color (hex) de la trabajadora por su nombre, para colorear filas. */
+function workerHex(name){ const w=workerByName(name); return (w&&w.color&&WORKER_COLOR_HEX[w.color])?WORKER_COLOR_HEX[w.color]:'#cfc3bd'; }
+/* Atributos para pintar una fila de tabla con el color dado. */
+function wrowAttr(hex){ return hex?` class="wrow" style="--rc:${hex};--rcbg:${hex}12"`:''; }
+/* Rango de hora de un servicio registrado (si tiene hora guardada). */
+function svcHoraRange(r){ if(!r||!r.hora) return ''; return r.horaFin?(esc(r.hora)+' – '+esc(r.horaFin)):esc(r.hora); }
 /* --- Control de choques de horario por trabajadora --- */
 function timeToMin(hhmm){ if(!hhmm) return null; const p=String(hhmm).split(':'); return (+p[0])*60+(+p[1]); }
 function apEnd(a){ return a.horaFin || addMinutes(a.hora, durationOf(a.servicio)||60); }
@@ -823,7 +833,7 @@ function openIngresosDetails(){
     </div>`;
   const filas = tl.length ? tl.map(r=>{
     const ab=+r.abono||0, rest=Math.max(0,(+r.valor||0)-ab);
-    return `<tr>
+    return `<tr${wrowAttr(workerHex(r.quienRealiza))}>
       <td>${esc(r.cliente)||'—'}</td>
       <td>${esc(r.servicio)||'—'}${notaLine(r)}</td>
       <td class="num"><strong>${COP(r.valor||0)}</strong></td>
@@ -857,7 +867,7 @@ function renderTodayCitas(){
   if(!evs.length){ host.innerHTML=`<div class="empty"><span class="big">🌙</span>No hay citas para hoy.</div>`; return; }
   host.innerHTML=`<div class="table-wrap"><table>
     <thead><tr><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Acciones</th></tr></thead>
-    <tbody>${evs.map(a=>`<tr>
+    <tbody>${evs.map(a=>`<tr${wrowAttr(WORKER_COLOR_HEX[appointmentColor(a)])}>
       <td><strong>${horaRange(a)}</strong></td>
       <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}${notaLine(a)}</td>
       <td>${a.telefono?esc(a.telefono):'<span style="color:var(--muted)">—</span>'}</td>
@@ -880,7 +890,7 @@ function renderRemind(list){
   if(!list.length){ host.innerHTML=`<div class="empty"><span class="big">🌙</span>No hay citas para mañana.</div>`; return; }
   host.innerHTML=`<div class="table-wrap"><table>
     <thead><tr><th>Hora</th><th>Clienta</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Recordar</th></tr></thead>
-    <tbody>${list.map(a=>`<tr>
+    <tbody>${list.map(a=>`<tr${wrowAttr(WORKER_COLOR_HEX[appointmentColor(a)])}>
       <td><strong>${horaRange(a)}</strong></td>
       <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}${notaLine(a)}</td>
       <td>${esc(a.servicio)}</td><td>${esc(a.trabajadora)}</td>
@@ -928,6 +938,10 @@ function mountServiceForm(host, onSaved){
   <div id="svcRows" style="margin-top:12px"></div>
   <button class="btn btn-ghost btn-sm" id="svcAddRow" style="margin-top:4px">➕ Agregar otro servicio</button>
   <div class="form-grid" style="margin-top:14px">
+    <div class="field"><label class="lab">🕐 Hora inicio (opcional)</label><input type="time" id="f_hora"></div>
+    <div class="field"><label class="lab">🕐 Hora final (opcional)</label><input type="time" id="f_horaFin"></div>
+  </div>
+  <div class="form-grid" style="margin-top:14px">
     <div class="field"><label class="lab">Abono recibido</label><input id="f_abono" type="number" value="0" placeholder="0"></div>
     <div class="field" id="f_abonoTipoWrap" style="display:none"><label class="lab">¿Abono en…?</label><select id="f_abonoTipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
     <div class="field"><label class="lab">Valor a cobrar a la clienta</label><input id="f_cobrar" class="readonly money-big" readonly value="$ 0"></div>
@@ -939,6 +953,7 @@ function mountServiceForm(host, onSaved){
   </div>`;
   const rowsHost=host.querySelector('#svcRows'), abono=host.querySelector('#f_abono'), cobrar=host.querySelector('#f_cobrar');
   const abTipo=host.querySelector('#f_abonoTipo'), abTipoWrap=host.querySelector('#f_abonoTipoWrap');
+  const fHora=host.querySelector('#f_hora'), fHoraFin=host.querySelector('#f_horaFin');
   let loadedCitaId=null;
   function toggleAbonoTipo(){ abTipoWrap.style.display=(+abono.value>0)?'':'none'; }
   function recalc(){ let sum=0; rowsHost.querySelectorAll('.r_valor').forEach(i=>sum+=+i.value||0); cobrar.value=COP(Math.max(0,sum-(+abono.value||0))); toggleAbonoTipo(); }
@@ -951,6 +966,8 @@ function mountServiceForm(host, onSaved){
       first.querySelector('.r_valor').value=c.valor||priceOf(c.servicio)||0;
     }
     if(c.abono && c.abonoValor){ abono.value=c.abonoValor; abTipo.value=c.abonoTipo||DB.paymentTypes[0]; }
+    if(c.hora) fHora.value=c.hora;
+    if(c.horaFin) fHoraFin.value=c.horaFin;
     loadedCitaId=c.id;
     recalc();
     toast("Cargada la reserva de "+name.split(' ')[0]+(c.abono?(" · abono "+COP(c.abonoValor)):""),"ok");
@@ -965,6 +982,8 @@ function mountServiceForm(host, onSaved){
   addRow(); // primera fila
   host.querySelector('#svcAddRow').onclick=()=>addRow();
   abono.oninput=recalc;
+  // Al poner la hora de inicio, calcula la hora final con la duración del 1er servicio (si está vacía)
+  fHora.onchange=()=>{ if(fHora.value && !fHoraFin.value){ const first=rowsHost.querySelector('.r_svc'); const dur=first&&first.value?durationOf(first.value):60; fHoraFin.value=addMinutes(fHora.value,dur); } };
   const onPickClient=(name)=>loadCitaIntoForm(name);
   mountClientSearch(host.querySelector('#f_cliente'), host.querySelector('#f_cliente_ac'), host.querySelector('#f_cliente'), host.querySelector('#f_cel'), onPickClient);
   mountClientSearch(host.querySelector('#f_cel'), host.querySelector('#f_cel_ac'), host.querySelector('#f_cliente'), host.querySelector('#f_cel'), onPickClient);
@@ -980,6 +999,7 @@ function mountServiceForm(host, onSaved){
     const date=host.querySelector('#f_date').value||todayISO();
     const celular=host.querySelector('#f_cel').value.trim();
     const nota=host.querySelector('#f_nota').value.trim();
+    const hora=fHora.value||'', horaFin=fHoraFin.value||'';
     let abonoRest=+abono.value||0;  // el abono total se reparte entre los servicios
     const abonoTipoVal=(+abono.value>0)?abTipo.value:'';
     // fecha del abono: si viene de una reserva previa, la fecha en que se reservó; si no, hoy.
@@ -988,7 +1008,7 @@ function mountServiceForm(host, onSaved){
     const nuevos=[];
     servicios.forEach((x,idx)=>{
       const ap=Math.min(abonoRest, x.valor); abonoRest-=ap;
-      const rec={ id:uid(), date, cedula:'', cliente, celular, servicio:x.servicio, tipo:x.tipo,
+      const rec={ id:uid(), date, hora, horaFin, cedula:'', cliente, celular, servicio:x.servicio, tipo:x.tipo,
         valor:x.valor, abono:ap, abonoTipo:ap>0?abonoTipoVal:'', abonoFecha:ap>0?abonoFecha0:'', aCobrar:Math.max(0,x.valor-ap), quienRealiza:x.worker, nota,
         createdBy:CURRENT.name, ts:Date.now()+idx, synced:false };
       DB.serviceLog.push(rec); nuevos.push(rec);
@@ -1060,7 +1080,7 @@ function renderTodayTable(){
     <thead><tr><th>Cliente</th><th>Servicio</th><th>Realiza</th><th>Pago</th><th class="num">Valor</th><th class="num">Abono</th><th class="num">A cobrar</th><th></th></tr></thead>
     <tbody>${tl.map(r=>{
       const w=workerByName(r.quienRealiza); const c=w&&w.color?WORKER_COLORS[w.color]:'var(--muted)';
-      return `<tr>
+      return `<tr${wrowAttr(workerHex(r.quienRealiza))}>
         <td><strong>${esc(r.cliente)}</strong>${r.celular?`<br><span style="font-size:11px;color:var(--muted)">${esc(r.celular)}</span>`:''}</td>
         <td>${esc(r.servicio)}${notaLine(r)}</td>
         <td><span class="worker-dot" style="background:${c}"></span>${esc(r.quienRealiza)}</td>
@@ -1278,7 +1298,7 @@ function renderUpcoming(){
     <thead><tr><th>Fecha</th><th>Hora</th><th>Clienta</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th></th></tr></thead>
     <tbody>${up.map(a=>{
       const col=WORKER_COLOR_HEX[appointmentColor(a)];
-      return `<tr>
+      return `<tr${wrowAttr(col)}>
         <td>${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'})}</td>
         <td>${horaRange(a)}</td>
         <td><span class="worker-dot" style="background:${col}"></span><strong>${esc(a.nombre)}</strong>${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}${notaLine(a)}</td>
@@ -1305,7 +1325,7 @@ function openDay(iso){
   const d=new Date(iso+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
   const body = (evs.length?renderDaySchedule(iso):'') + (evs.length ? `<div class="table-wrap"><table>
     <thead><tr><th>Agendó</th><th>Hora</th><th>Clienta</th><th>Teléfono</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Acciones</th></tr></thead>
-    <tbody>${evs.map(a=>`<tr>
+    <tbody>${evs.map(a=>`<tr${wrowAttr(WORKER_COLOR_HEX[appointmentColor(a)])}>
       <td>${creatorAvatar(a)}</td>
       <td><strong>${horaRange(a)}</strong></td>
       <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}${notaLine(a)}</td>
@@ -1595,7 +1615,7 @@ function renderRegistros(m){
     const cnt=document.getElementById('rg_count'); if(cnt) cnt.textContent=base.length+' coincidencia(s)'+(base.length>LIM?` · mostrando ${LIM}`:'');
     if(!rowsShown.length){ host.innerHTML=`<div class="empty"><span class="big">📋</span>No hay registros que coincidan.</div>`; return; }
     host.innerHTML=`<div class="table-wrap"><table>
-      <thead><tr><th>Fecha</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th>Pago</th><th class="num">Valor</th><th>Abono</th><th class="num">A cobrar</th><th></th></tr></thead>
+      <thead><tr><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th>Pago</th><th class="num">Valor</th><th>Abono</th><th class="num">A cobrar</th><th></th></tr></thead>
       <tbody>${rowsShown.map(r=>{
         const ab=+r.abono||0;
         const abFecha=r.abonoFecha||r.date;
@@ -1603,8 +1623,10 @@ function renderRegistros(m){
         const abonoCell = ab>0
           ? `<strong>${COP(ab)}</strong><br>${metodoTag(r.abonoTipo||r.tipo)}${abFechaTxt?`<br><span style="font-size:11px;color:var(--muted)">el ${abFechaTxt}</span>`:''}`
           : '<span style="color:var(--muted)">Sin abono</span>';
-        return `<tr>
+        const horaTxt=svcHoraRange(r);
+        return `<tr${wrowAttr(workerHex(r.quienRealiza))}>
         <td>${r.date||'—'}</td>
+        <td style="white-space:nowrap">${horaTxt||'<span style="color:var(--muted)">—</span>'}</td>
         <td><strong>${esc(r.cliente)}</strong>${isImported(r)?' <span class="tag" style="background:var(--cream);color:var(--muted);font-size:10px">importado</span>':''}${r.celular?`<br><span style="font-size:11px;color:var(--muted)">${esc(r.celular)}</span>`:''}</td>
         <td>${esc(r.servicio)}${notaLine(r)}</td>
         <td>${esc(r.quienRealiza)}</td>
@@ -1627,6 +1649,8 @@ function openEditRecord(id){
   const body=`
     <div class="form-grid">
       <div class="field"><label class="lab">Fecha</label><input type="date" id="e_date" value="${r.date||''}"></div>
+      <div class="field"><label class="lab">🕐 Hora inicio</label><input type="time" id="e_hora" value="${r.hora||''}"></div>
+      <div class="field"><label class="lab">🕐 Hora final</label><input type="time" id="e_horaFin" value="${r.horaFin||''}"></div>
       <div class="field"><label class="lab">Cédula</label><input id="e_cedula" value="${esc(r.cedula||'')}"></div>
       <div class="field"><label class="lab">Cliente</label><input id="e_cliente" value="${esc(r.cliente||'')}"></div>
       <div class="field"><label class="lab">Celular</label><input id="e_cel" value="${esc(r.celular||'')}"></div>
@@ -1644,7 +1668,7 @@ function openEditRecord(id){
     q('#e_x').onclick=closeModal;
     q('#e_save').onclick=()=>{
       const cliente=q('#e_cliente').value.trim(); if(!cliente){ toast("El cliente no puede ir vacío","err"); return; }
-      r.date=q('#e_date').value||r.date; r.cedula=q('#e_cedula').value.trim(); r.cliente=cliente;
+      r.date=q('#e_date').value||r.date; r.hora=q('#e_hora').value||''; r.horaFin=q('#e_horaFin').value||''; r.cedula=q('#e_cedula').value.trim(); r.cliente=cliente;
       r.celular=q('#e_cel').value.trim(); r.servicio=svc.value||r.servicio; r.tipo=q('#e_tipo').value;
       r.quienRealiza=q('#e_worker').value; r.valor=+valor.value||0; r.abono=+q('#e_abono').value||0;
       r.abonoTipo = r.abono>0 ? q('#e_abonoTipo').value : '';
@@ -2048,7 +2072,7 @@ function openClient(name){
       const futura=a.fecha>=todayISO();
       return `<tr><td>${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'2-digit'})}</td><td>${esc(a.hora||'')}</td><td>${esc(a.servicio)}</td><td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.trabajadora||'')}</td><td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td><td>${futura?'<span class="tag" style="background:#eef7f0;color:#3c8c5e">Próxima</span>':'<span class="tag" style="background:var(--cream);color:var(--muted)">Pasada</span>'}</td></tr>`;}).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Aún no tiene citas agendadas.</div>'}
     <h3 style="margin:18px 0 10px;font-size:16px">💅 Historial de servicios <span class="pill-count">${hist.length}</span></h3>
-    ${hist.length?`<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th></tr></thead><tbody>${hist.map(r=>`<tr><td>${r.date}</td><td>${esc(r.servicio)}${notaLine(r)}</td><td>${esc(r.quienRealiza)}</td><td class="num">${COP(r.valor)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Sin servicios registrados aún.</div>'}`;
+    ${hist.length?`<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th></tr></thead><tbody>${hist.map(r=>`<tr${wrowAttr(workerHex(r.quienRealiza))}><td>${r.date}</td><td>${esc(r.servicio)}${notaLine(r)}</td><td>${esc(r.quienRealiza)}</td><td class="num">${COP(r.valor)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Sin servicios registrados aún.</div>'}`;
   const foot=[{label:"✏️ Editar",cls:"btn-ghost",id:"cli_edit"},{label:"📅 Agendar cita",cls:"btn-gold",id:"cli_cita"},{label:"📲 WhatsApp",cls:"btn-rose",id:"cli_wa"},{label:"Cerrar",cls:"btn-ghost",id:"cli_x"}];
   openModal(name,"💗",body,foot,()=>{
     q('#cli_x').onclick=closeModal; q('#cli_wa').onclick=()=>reactivar(name);

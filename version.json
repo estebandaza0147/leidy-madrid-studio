@@ -1,5 +1,5 @@
 {
-  "version": "1.26.0",
+  "version": "1.27.0",
   "date": "2026-11-29",
-  "notes": "Registros: filtro 'Ver un día' con detalle de abono (monto, método, fecha) y columnas de pago/a cobrar; panel del día con resumen y botón para hacer el cierre. El cierre de día ahora queda marcado como hecho."
+  "notes": "Cada fila (citas, servicios, registros) se pinta con el color de la trabajadora. Al registrar un servicio se puede poner hora inicio y fin, y se ven en Registros."
 }
