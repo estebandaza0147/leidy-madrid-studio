@@ -1,5 +1,5 @@
 {
-  "version": "1.30.0",
+  "version": "1.31.0",
   "date": "2026-11-30",
-  "notes": "Nuevo rol Super Admin y sección Supervisar: bitácora con todo lo que hace cada usuaria (reservas, servicios, ediciones, renombres, eliminaciones, cierres, sesiones), con filtros, colores y animación."
+  "notes": "Registros: columna Pago movida a pequeño debajo de 'A cobrar'. Nota aclaratoria de Producido vs Recibido vs Abonos en el panel del día."
 }

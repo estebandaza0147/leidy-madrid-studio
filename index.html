@@ -388,7 +388,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.30.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.31.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1684,6 +1684,7 @@ function renderRegistros(m){
         <div class="mini-stat"><span class="mini-lab">🏦 Transferencia</span><strong>${COP(tr)}</strong></div>
         <div class="mini-stat"><span class="mini-lab">Abonos</span><strong>${COP(abonos)}</strong></div>
       </div>
+      <p class="page-sub" style="margin:10px 0 0;font-size:12px"><strong>Producido</strong>: valor de los servicios de este día (no cambia por los abonos). · <strong>Recibido</strong>: dinero que entró este día (los abonos cuentan en su propia fecha). · <strong>Abonos</strong>: lo abonado este día.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-rose" id="rg_cierre">🧾 ${cierre?'Ver / rehacer cierre':'Hacer cierre de día'}</button>
         <button class="btn btn-ghost" id="rg_dayClose">Quitar filtro de día</button>
@@ -1701,7 +1702,7 @@ function renderRegistros(m){
     const cnt=document.getElementById('rg_count'); if(cnt) cnt.textContent=base.length+' coincidencia(s)'+(base.length>LIM?` · mostrando ${LIM}`:'');
     if(!rowsShown.length){ host.innerHTML=`<div class="empty"><span class="big">📋</span>No hay registros que coincidan.</div>`; return; }
     host.innerHTML=`<div class="table-wrap"><table>
-      <thead><tr><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th>Pago</th><th class="num">Valor</th><th>Abono</th><th class="num">A cobrar</th><th></th></tr></thead>
+      <thead><tr><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th><th>Abono</th><th class="num">A cobrar</th><th></th></tr></thead>
       <tbody>${rowsShown.map(r=>{
         const ab=+r.abono||0;
         const abFecha=r.abonoFecha||r.date;
@@ -1716,10 +1717,9 @@ function renderRegistros(m){
         <td><strong>${esc(r.cliente)}</strong>${isImported(r)?' <span class="tag" style="background:var(--cream);color:var(--muted);font-size:10px">importado</span>':''}${r.celular?`<br><span style="font-size:11px;color:var(--muted)">${esc(r.celular)}</span>`:''}</td>
         <td>${esc(r.servicio)}${notaLine(r)}</td>
         <td>${esc(r.quienRealiza)}</td>
-        <td>${metodoTag(r.tipo)}</td>
         <td class="num">${COP(r.valor)}</td>
         <td>${abonoCell}</td>
-        <td class="num"><strong>${COP(r.aCobrar!=null?r.aCobrar:Math.max(0,(+r.valor||0)-ab))}</strong></td>
+        <td class="num"><strong>${COP(r.aCobrar!=null?r.aCobrar:Math.max(0,(+r.valor||0)-ab))}</strong><div style="margin-top:4px">${metodoTag(r.tipo)}</div></td>
         <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-edit="${r.id}">✏️</button> <button class="btn btn-danger btn-sm" data-delr="${r.id}">✕</button></td>
       </tr>`;}).join("")}</tbody></table></div>`;
     host.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openEditRecord(b.dataset.edit));
