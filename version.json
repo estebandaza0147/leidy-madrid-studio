@@ -1,5 +1,5 @@
 {
-  "version": "1.25.0",
-  "date": "2026-11-28",
-  "notes": "En la Agenda ahora puedes ir a cualquier mes/año con un selector, además de las flechas (ahora más visibles) y el botón Hoy."
+  "version": "1.26.0",
+  "date": "2026-11-29",
+  "notes": "Registros: filtro 'Ver un día' con detalle de abono (monto, método, fecha) y columnas de pago/a cobrar; panel del día con resumen y botón para hacer el cierre. El cierre de día ahora queda marcado como hecho."
 }

@@ -366,7 +366,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.25.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.26.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -474,6 +474,7 @@ function defaultData(){
     appointments:[],
     clients:[],  // clientas agregadas manualmente {id,name,tel,photo,notes,ts}
     gastos:[],   // {id,tipo:'fijo'|'variable',nombre,valor,fecha}
+    cierres:{},  // cierres de día hechos: { 'YYYY-MM-DD': {ts, by} }
     settings:{
       businessName:"Leidy Madrid Studio",
       whatsappPhone:"573003110755",
@@ -498,6 +499,7 @@ function load(){
   ["monthlyGoal","updateUrl","syncUrl","lapseDays"].forEach(k=>{ if(DB.settings[k]===undefined) DB.settings[k]=sd[k]; });
   if(!DB.gastos) DB.gastos=[];
   if(!DB.clients) DB.clients=[];
+  if(!DB.cierres) DB.cierres={};
   (DB.services||[]).forEach(s=>{ if(s.duration==null) s.duration=DEFAULT_DURATIONS[s.name]||60; });
   save();
 }
@@ -707,6 +709,11 @@ function moneySplit(r){
   if(rest>0){ if(restT==='TRANSFERENCIA') tr+=rest; else ef+=rest; }
   return {ef, tr};
 }
+/* Etiqueta visual del método de pago */
+function metodoTag(t){ const u=(t||'').toUpperCase();
+  if(u==='TRANSFERENCIA') return '<span class="tag tag-tr">🏦 Transferencia</span>';
+  if(u==='EFECTIVO') return '<span class="tag tag-ef">💵 Efectivo</span>';
+  return t?`<span class="tag">${esc(t)}</span>`:''; }
 function renderInicio(m){
   const tl=todayLog();
   const ingresos=tl.reduce((a,r)=>a+(r.valor||0),0);
@@ -975,11 +982,14 @@ function mountServiceForm(host, onSaved){
     const nota=host.querySelector('#f_nota').value.trim();
     let abonoRest=+abono.value||0;  // el abono total se reparte entre los servicios
     const abonoTipoVal=(+abono.value>0)?abTipo.value:'';
+    // fecha del abono: si viene de una reserva previa, la fecha en que se reservó; si no, hoy.
+    const lc = loadedCitaId ? DB.appointments.find(a=>a.id===loadedCitaId) : null;
+    const abonoFecha0 = (lc && lc.ts) ? localISO(new Date(lc.ts)) : date;
     const nuevos=[];
     servicios.forEach((x,idx)=>{
       const ap=Math.min(abonoRest, x.valor); abonoRest-=ap;
       const rec={ id:uid(), date, cedula:'', cliente, celular, servicio:x.servicio, tipo:x.tipo,
-        valor:x.valor, abono:ap, abonoTipo:ap>0?abonoTipoVal:'', aCobrar:Math.max(0,x.valor-ap), quienRealiza:x.worker, nota,
+        valor:x.valor, abono:ap, abonoTipo:ap>0?abonoTipoVal:'', abonoFecha:ap>0?abonoFecha0:'', aCobrar:Math.max(0,x.valor-ap), quienRealiza:x.worker, nota,
         createdBy:CURRENT.name, ts:Date.now()+idx, synced:false };
       DB.serviceLog.push(rec); nuevos.push(rec);
     });
@@ -1338,7 +1348,11 @@ function openCierre(dateISO){
     byW[r.quienRealiza].n++; byW[r.quienRealiza].bruto+=r.valor||0; byW[r.quienRealiza].part+=(r.valor||0)*part; });
   // por servicio
   const byS={}; tl.forEach(r=>{ byS[r.servicio]=(byS[r.servicio]||0)+1; });
-  const body=`
+  const yaCerrado = DB.cierres && DB.cierres[date];
+  const estadoBanner = yaCerrado
+    ? `<div class="color-preview" style="background:#eef7f0;color:#2f7a4f;margin-bottom:16px"><strong>✅ Cierre realizado</strong> · ${new Date(yaCerrado.ts).toLocaleDateString('es-CO',{day:'numeric',month:'long'})} a las ${new Date(yaCerrado.ts).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'})}${yaCerrado.by?(' · por '+esc(yaCerrado.by)):''}</div>`
+    : `<div class="color-preview" style="background:#fdeaea;color:#c15b5b;margin-bottom:16px"><strong>⚠️ Este día aún no tiene cierre.</strong> Revisa los números y toca “Marcar cierre hecho”.</div>`;
+  const body=estadoBanner+`
     <div class="grid kpis" style="margin-bottom:18px">
       <div class="card kpi k1"><div class="lab">Ingreso total</div><div class="val">${COP(ingresos)}</div><div class="sub">${tl.length} servicios</div></div>
       <div class="card kpi k3"><div class="lab">Efectivo</div><div class="val">${COP(efectivo)}</div></div>
@@ -1357,15 +1371,23 @@ function openCierre(dateISO){
     <h3 style="margin:20px 0 10px;font-size:17px">Servicios realizados</h3>
     ${Object.keys(byS).length?`<div style="display:flex;flex-wrap:wrap;gap:8px">${Object.entries(byS).sort((a,b)=>b[1]-a[1]).map(([n,c])=>`<span class="tag" style="background:var(--cream);color:var(--charcoal);padding:6px 12px">${esc(n)} <strong>×${c}</strong></span>`).join("")}</div>`:`<div class="empty">—</div>`}`;
   const foot=[];
+  foot.push({label:(yaCerrado?"✅ Cierre hecho (actualizar)":"✅ Marcar cierre hecho"),cls:"btn-rose",id:"cierre_done"});
   if(isAdmin()){ foot.push({label:"◀ Día anterior",cls:"btn-ghost",id:"cierre_prev"},{label:"Día siguiente ▶",cls:"btn-ghost",id:"cierre_next"}); }
   foot.push({label:"⬇️ CSV",cls:"btn-gold",id:"cierre_csv"},{label:"Cerrar",cls:"btn-ghost",id:"cierre_close"});
   const shiftDate=(n)=>{ const d=new Date(date+'T00:00'); d.setDate(d.getDate()+n); return localISO(d); };
   openModal("Cierre de día · "+new Date(date+'T00:00').toLocaleDateString('es-CO',{day:'numeric',month:'long',year:'numeric'}),"🧾",body,foot,()=>{
     q('#cierre_close').onclick=closeModal;
     q('#cierre_csv').onclick=()=>exportDayCSV(date);
+    q('#cierre_done').onclick=()=>{
+      if(!DB.cierres) DB.cierres={};
+      DB.cierres[date]={ts:Date.now(), by:CURRENT.name};
+      save(); autoBackup(false); if(syncConfigured()) syncPending(false);
+      toast("Cierre del día marcado ✓","ok"); closeModal();
+      if(VIEW==='registros') renderRegistros(document.getElementById('main'));
+    };
     const pv=q('#cierre_prev'); if(pv) pv.onclick=()=>{ closeModal(); openCierre(shiftDate(-1)); };
     const nx=q('#cierre_next'); if(nx) nx.onclick=()=>{ closeModal(); openCierre(shiftDate(1)); };
-    autoBackup(false);           // respaldo local al cerrar el día
+    autoBackup(false);           // respaldo local al abrir el cierre
     if(syncConfigured()) syncPending(false);  // y sincroniza pendientes
   },"wide");
 }
@@ -1485,11 +1507,19 @@ function drawStatCharts(rows){
 function totalOf(rows){ return rows.reduce((a,r)=>a+(r.valor||0),0); }
 
 /* ============================ REGISTROS (ver/editar/eliminar) ============================ */
-let regSearch='', regFrom='', regTo='', regImportedOnly=false;
+let regSearch='', regFrom='', regTo='', regImportedOnly=false, regDay='';
+/* Filtro común de registros. Si hay un día elegido, manda ese día. */
+function regFilter(base){
+  let rows=base.slice();
+  if(regDay){ rows=rows.filter(r=>(r.date||'')===regDay); }
+  else { if(regFrom) rows=rows.filter(r=>(r.date||'')>=regFrom); if(regTo) rows=rows.filter(r=>(r.date||'')<=regTo); }
+  if(regImportedOnly) rows=rows.filter(r=>isImported(r));
+  return rows;
+}
 function renderRegistros(m){
   let rows=DB.serviceLog.slice();
-  if(regFrom) rows=rows.filter(r=>(r.date||'')>=regFrom);
-  if(regTo) rows=rows.filter(r=>(r.date||'')<=regTo);
+  if(regDay){ rows=rows.filter(r=>(r.date||'')===regDay); }
+  else { if(regFrom) rows=rows.filter(r=>(r.date||'')>=regFrom); if(regTo) rows=rows.filter(r=>(r.date||'')<=regTo); }
   if(regImportedOnly) rows=rows.filter(r=>isImported(r));
   if(regSearch){ const f=regSearch.toLowerCase(); rows=rows.filter(r=>((r.cliente||'')+ ' '+(r.servicio||'')+' '+(r.quienRealiza||'')+' '+(r.celular||'')).toLowerCase().includes(f)); }
   rows.sort((a,b)=>((b.date||'')+ (b.ts||0)).localeCompare((a.date||'')+(a.ts||0)));
@@ -1501,8 +1531,9 @@ function renderRegistros(m){
     <div class="card pad" style="margin-bottom:18px">
       <div class="form-grid" style="gap:12px">
         <div class="field col-2"><label class="lab">Buscar (nombre, servicio, trabajadora, teléfono)</label><input id="rg_search" value="${esc(regSearch)}" placeholder="Ej: Ariel"></div>
-        <div class="field"><label class="lab">📅 Desde</label><input type="date" id="rg_from" value="${regFrom}"></div>
-        <div class="field"><label class="lab">📅 Hasta</label><input type="date" id="rg_to" value="${regTo}"></div>
+        <div class="field"><label class="lab">📅 Ver un día</label><input type="date" id="rg_day" value="${regDay}"></div>
+        <div class="field"><label class="lab">📅 Desde</label><input type="date" id="rg_from" value="${regFrom}" ${regDay?'disabled':''}></div>
+        <div class="field"><label class="lab">📅 Hasta</label><input type="date" id="rg_to" value="${regTo}" ${regDay?'disabled':''}></div>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
         <button class="chip ${regImportedOnly?'on':''}" id="rg_imp">📥 Solo importados</button>
@@ -1510,36 +1541,79 @@ function renderRegistros(m){
         <span class="page-sub" style="margin:0" id="rg_count">${totalMatch} coincidencia(s)${totalMatch>LIM?` · mostrando ${LIM}`:''}</span>
       </div>
     </div>
+    <div id="rg_dayPanel"></div>
     <div class="card pad">
       <div id="rg_list"></div>
     </div>
   </div>`;
   const s=document.getElementById('rg_search'); s.oninput=()=>{ regSearch=s.value; drawReg(); };
+  document.getElementById('rg_day').onchange=e=>{ regDay=e.target.value; renderRegistros(m); };
   document.getElementById('rg_from').onchange=e=>{ regFrom=e.target.value; renderRegistros(m); };
   document.getElementById('rg_to').onchange=e=>{ regTo=e.target.value; renderRegistros(m); };
   document.getElementById('rg_imp').onclick=()=>{ regImportedOnly=!regImportedOnly; renderRegistros(m); };
-  document.getElementById('rg_clear').onclick=()=>{ regSearch='';regFrom='';regTo='';regImportedOnly=false; renderRegistros(m); };
+  document.getElementById('rg_clear').onclick=()=>{ regSearch='';regFrom='';regTo='';regImportedOnly=false;regDay=''; renderRegistros(m); };
+  renderDayPanel();
+  function renderDayPanel(){
+    const host=document.getElementById('rg_dayPanel'); if(!host) return;
+    if(!regDay){ host.innerHTML=''; return; }
+    const dr=DB.serviceLog.filter(r=>(r.date||'')===regDay);
+    const ef=dr.reduce((a,r)=>a+moneySplit(r).ef,0);
+    const tr=dr.reduce((a,r)=>a+moneySplit(r).tr,0);
+    const abonos=dr.reduce((a,r)=>a+(+r.abono||0),0);
+    const total=dr.reduce((a,r)=>a+(+r.valor||0),0);
+    const cierre=DB.cierres&&DB.cierres[regDay];
+    const fechaBonita=new Date(regDay+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    const estado = cierre
+      ? `<span class="tag tag-ef">✅ Cierre hecho</span> <span class="page-sub" style="margin:0">el ${new Date(cierre.ts).toLocaleDateString('es-CO',{day:'numeric',month:'short'})} ${new Date(cierre.ts).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'})}${cierre.by?(' · '+esc(cierre.by)):''}</span>`
+      : `<span class="tag" style="background:#fdeaea;color:#c15b5b">⚠️ Sin cierre</span>`;
+    host.innerHTML=`<div class="card pad" style="margin-bottom:18px">
+      <div class="row-between" style="flex-wrap:wrap;gap:10px">
+        <h2 style="font-size:18px;text-transform:capitalize;margin:0">${fechaBonita}</h2>
+        <div>${estado}</div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+        <div class="mini-stat"><span class="mini-lab">Servicios</span><strong>${dr.length}</strong></div>
+        <div class="mini-stat"><span class="mini-lab">Total</span><strong>${COP(total)}</strong></div>
+        <div class="mini-stat"><span class="mini-lab">💵 Efectivo</span><strong>${COP(ef)}</strong></div>
+        <div class="mini-stat"><span class="mini-lab">🏦 Transferencia</span><strong>${COP(tr)}</strong></div>
+        <div class="mini-stat"><span class="mini-lab">Abonos</span><strong>${COP(abonos)}</strong></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+        <button class="btn btn-rose" id="rg_cierre">🧾 ${cierre?'Ver / rehacer cierre':'Hacer cierre de día'}</button>
+        <button class="btn btn-ghost" id="rg_dayClose">Quitar filtro de día</button>
+      </div>
+    </div>`;
+    document.getElementById('rg_cierre').onclick=()=>openCierre(regDay);
+    document.getElementById('rg_dayClose').onclick=()=>{ regDay=''; renderRegistros(m); };
+  }
   drawReg();
   function drawReg(){
-    let base=DB.serviceLog.slice();
-    if(regFrom) base=base.filter(r=>(r.date||'')>=regFrom);
-    if(regTo) base=base.filter(r=>(r.date||'')<=regTo);
-    if(regImportedOnly) base=base.filter(r=>isImported(r));
+    let base=regFilter(DB.serviceLog);
     if(s.value){ const f=s.value.toLowerCase(); base=base.filter(r=>((r.cliente||'')+' '+(r.servicio||'')+' '+(r.quienRealiza||'')+' '+(r.celular||'')).toLowerCase().includes(f)); }
     base.sort((a,b)=>((b.date||'')+(b.ts||0)).localeCompare((a.date||'')+(a.ts||0)));
     const host=document.getElementById('rg_list'); const rowsShown=base.slice(0,LIM);
     const cnt=document.getElementById('rg_count'); if(cnt) cnt.textContent=base.length+' coincidencia(s)'+(base.length>LIM?` · mostrando ${LIM}`:'');
     if(!rowsShown.length){ host.innerHTML=`<div class="empty"><span class="big">📋</span>No hay registros que coincidan.</div>`; return; }
     host.innerHTML=`<div class="table-wrap"><table>
-      <thead><tr><th>Fecha</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th><th></th></tr></thead>
-      <tbody>${rowsShown.map(r=>`<tr>
+      <thead><tr><th>Fecha</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th>Pago</th><th class="num">Valor</th><th>Abono</th><th class="num">A cobrar</th><th></th></tr></thead>
+      <tbody>${rowsShown.map(r=>{
+        const ab=+r.abono||0;
+        const abFecha=r.abonoFecha||r.date;
+        const abFechaTxt=abFecha?new Date(abFecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'}):'';
+        const abonoCell = ab>0
+          ? `<strong>${COP(ab)}</strong><br>${metodoTag(r.abonoTipo||r.tipo)}${abFechaTxt?`<br><span style="font-size:11px;color:var(--muted)">el ${abFechaTxt}</span>`:''}`
+          : '<span style="color:var(--muted)">Sin abono</span>';
+        return `<tr>
         <td>${r.date||'—'}</td>
         <td><strong>${esc(r.cliente)}</strong>${isImported(r)?' <span class="tag" style="background:var(--cream);color:var(--muted);font-size:10px">importado</span>':''}${r.celular?`<br><span style="font-size:11px;color:var(--muted)">${esc(r.celular)}</span>`:''}</td>
         <td>${esc(r.servicio)}${notaLine(r)}</td>
         <td>${esc(r.quienRealiza)}</td>
+        <td>${metodoTag(r.tipo)}</td>
         <td class="num">${COP(r.valor)}</td>
+        <td>${abonoCell}</td>
+        <td class="num"><strong>${COP(r.aCobrar!=null?r.aCobrar:Math.max(0,(+r.valor||0)-ab))}</strong></td>
         <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-edit="${r.id}">✏️</button> <button class="btn btn-danger btn-sm" data-delr="${r.id}">✕</button></td>
-      </tr>`).join("")}</tbody></table></div>`;
+      </tr>`;}).join("")}</tbody></table></div>`;
     host.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openEditRecord(b.dataset.edit));
     host.querySelectorAll('[data-delr]').forEach(b=>b.onclick=()=>{
       openModal("Eliminar registro","⚠️","<p>¿Eliminar esta entrada? No se puede deshacer.</p>",[{label:"Sí, eliminar",cls:"btn-danger",id:"dr_ok"},{label:"Cancelar",cls:"btn-ghost",id:"dr_x"}],()=>{
@@ -1561,6 +1635,8 @@ function openEditRecord(id){
       <div class="field"><label class="lab">Quién realiza</label><select id="e_worker">${workerOptions(r.quienRealiza)}</select></div>
       <div class="field"><label class="lab">Valor del servicio</label><input type="number" id="e_valor" value="${r.valor||0}"></div>
       <div class="field"><label class="lab">Abono</label><input type="number" id="e_abono" value="${r.abono||0}"></div>
+      <div class="field"><label class="lab">¿Cómo pagó el abono?</label><select id="e_abonoTipo">${DB.paymentTypes.map(t=>`<option ${t===(r.abonoTipo||r.tipo)?'selected':''}>${esc(t)}</option>`).join("")}</select></div>
+      <div class="field"><label class="lab">Fecha del abono</label><input type="date" id="e_abonoFecha" value="${r.abonoFecha||r.date||''}"></div>
       <div class="field col-2"><label class="lab">📝 Notas (opcional)</label><textarea id="e_nota" rows="2" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical">${esc(r.nota||'')}</textarea></div>
     </div>`;
   openModal("Editar registro","✏️",body,[{label:"💾 Guardar cambios",cls:"btn-rose",id:"e_save"},{label:"Cancelar",cls:"btn-ghost",id:"e_x"}],()=>{
@@ -1571,6 +1647,8 @@ function openEditRecord(id){
       r.date=q('#e_date').value||r.date; r.cedula=q('#e_cedula').value.trim(); r.cliente=cliente;
       r.celular=q('#e_cel').value.trim(); r.servicio=svc.value||r.servicio; r.tipo=q('#e_tipo').value;
       r.quienRealiza=q('#e_worker').value; r.valor=+valor.value||0; r.abono=+q('#e_abono').value||0;
+      r.abonoTipo = r.abono>0 ? q('#e_abonoTipo').value : '';
+      r.abonoFecha = r.abono>0 ? (q('#e_abonoFecha').value||r.date) : '';
       r.nota=q('#e_nota').value.trim(); r.aCobrar=Math.max(0,r.valor-r.abono); r.edited=true;
       save(); closeModal(); toast("Registro actualizado ✓","ok");
       if(VIEW==='registros') renderRegistros(document.getElementById('main'));
