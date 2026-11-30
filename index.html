@@ -370,7 +370,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.28.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.29.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1150,10 +1150,12 @@ function openReservar(preFecha){
     <div class="color-preview" id="colorPrev"></div>
     <div id="r_conflict"></div>
     <div id="r_sched" style="margin-top:12px"></div>
-    <div class="field" style="margin-top:14px"><label class="lab">📝 Nota (opcional)</label><textarea id="r_nota" rows="2" placeholder="Algo para recordar de la cliente o la cita… (ej: alérgica al gel, lleva diseño especial, trae su amiga)" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical"></textarea></div>`;
+    <div style="margin-top:12px"><button type="button" class="btn btn-ghost btn-sm" id="r_notaToggle">📝 Agregar nota</button></div>
+    <div class="field" id="r_notaWrap" style="margin-top:10px;display:none"><textarea id="r_nota" rows="2" placeholder="Algo para recordar de la cliente o la cita… (ej: alérgica al gel, lleva diseño especial, trae su amiga)" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical"></textarea></div>`;
   openModal("Reservar Cita","📅",body,[
     {label:"💾 Guardar cita", cls:"btn-rose", id:"r_save"}
   ], ()=>{
+    { const nt=q('#r_notaToggle'), nw=q('#r_notaWrap'); nt.onclick=()=>{ const show=nw.style.display==='none'; nw.style.display=show?'':'none'; nt.textContent=show?'📝 Ocultar nota':'📝 Agregar nota'; if(show) q('#r_nota').focus(); }; }
     let abono=false;
     const svc=q('#r_svc'), valor=q('#r_valor'), worker=q('#r_worker'), hora=q('#r_hora'), horaFin=q('#r_horaFin'),
           abNo=q('#ab_no'), abSi=q('#ab_si'), abWrap=q('#abonoWrap'), abVal=q('#r_abonoVal'), prev=q('#colorPrev'),
@@ -1197,7 +1199,7 @@ function openReservar(preFecha){
       if(VIEW==='agenda') renderAgenda(document.getElementById('main'));
       if(VIEW==='inicio') refreshKpis();
     };
-  });
+  },"wide");
 }
 
 /* ============================ AGENDA / CALENDARIO ============================ */

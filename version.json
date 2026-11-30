@@ -1,5 +1,5 @@
 {
-  "version": "1.28.0",
+  "version": "1.29.0",
   "date": "2026-11-30",
-  "notes": "Los abonos guardan su fecha y cuentan en el cierre del día en que se abonó (no el día de la cita). El resto del servicio se cobra el día de la cita. En todos lados se muestra método y fecha del abono."
+  "notes": "Reservar Cita más compacto: ventana más ancha (menos filas) y la Nota aparece solo al tocar 'Agregar nota', para evitar barras de desplazamiento."
 }
