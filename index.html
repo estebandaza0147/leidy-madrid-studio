@@ -388,7 +388,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.32.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.33.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1915,6 +1915,14 @@ function settingsNube(p){
   </div>
   <p class="page-sub" style="margin-top:10px">Último respaldo local: <strong>${lastBackupText()}</strong></p>
   <div class="hr"></div>
+  <h2 style="font-size:19px">📁 Carpeta de cierres (CSV)</h2>
+  <p class="page-sub">Cuando descargas el CSV de un cierre, se guarda ordenado por <strong>Año › Mes</strong> dentro de la carpeta que elijas (recomendado: crea <strong>C:\\LM</strong> y elígela). La app crea sola las subcarpetas (ej: <strong>LM\\2026\\Noviembre\\cierre-2026-11-28.csv</strong>). ${fsSupported()?'':'<strong style="color:var(--danger)">Tu navegador no lo soporta — usa Chrome.</strong>'}</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <button class="btn btn-rose btn-sm" id="n_csvfolder" ${fsSupported()?'':'disabled'}>📁 Elegir carpeta de cierres</button>
+    <button class="btn btn-ghost btn-sm" id="n_csvfolder_check">🔎 Ver carpeta</button>
+    <button class="btn btn-ghost btn-sm" id="n_csvfolder_forget">Olvidar carpeta</button>
+  </div>
+  <div class="hr"></div>
   <h2 style="font-size:19px">📊 Excel (LMSTUDIO 2026)</h2>
   <p class="page-sub">Carga el histórico de tu Excel para ver las estadísticas de días anteriores. Y exporta un <strong>.xlsx</strong> con la misma estructura (pestañas por mes). Si eliges carpeta de respaldo arriba, el <strong>LMSTUDIO-datos.xlsx</strong> se actualiza solo. Total de servicios en el programa: <strong>${DB.serviceLog.length}</strong>.</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -1940,6 +1948,9 @@ function settingsNube(p){
   p.querySelector('#n_folder').onclick=()=>chooseBackupFolder();
   p.querySelector('#n_backup_now').onclick=()=>autoBackup(true).then(ok=>{ if(!ok) toast("Primero elige una carpeta de respaldo","err"); else renderSettingsPanel(p); });
   p.querySelector('#n_folder_check').onclick=async()=>{ const h=await idbGet("backupDir"); toast(h?("Carpeta configurada: "+(h.name||"✓")):"No has elegido carpeta todavía", h?"ok":"err"); };
+  p.querySelector('#n_csvfolder').onclick=()=>chooseCsvFolder();
+  p.querySelector('#n_csvfolder_check').onclick=async()=>{ const h=await idbGet("csvDir"); toast(h?("Carpeta de cierres: "+(h.name||"✓")):"No has elegido carpeta de cierres todavía", h?"ok":"err"); };
+  p.querySelector('#n_csvfolder_forget').onclick=async()=>{ await idbSet("csvDir",null); toast("Carpeta de cierres olvidada"); };
 }
 function settingsUsuarios(p){
   p.innerHTML=`<div class="row-between"><h2 style="font-size:19px">Usuarios del programa</h2><button class="btn btn-rose btn-sm" id="addUser">＋ Nuevo usuario</button></div>
@@ -2106,12 +2117,18 @@ function settingsBackup(p){
 
 /* ============================ EXPORT CSV ============================ */
 function csvRow(arr){ return arr.map(v=>{ v=v==null?"":String(v); return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(";"); }
-function exportDayCSV(date){
+async function exportDayCSV(date){
   const tl=DB.serviceLog.filter(r=>r.date===date);
-  const rows=[["FECHA","CEDULA","CLIENTE","CELULAR","SERVICIO","TIPO TRANSFERENCIA","VALOR X SERVICIO","VALOR ABONO","VALOR A COBRAR","QUIEN REALIZA","VALOR CORRESPONDIENTE"]];
+  const rows=[["FECHA","HORA INICIO","HORA FIN","CEDULA","CLIENTE","CELULAR","SERVICIO","TIPO PAGO","VALOR X SERVICIO","VALOR ABONO","TIPO ABONO","FECHA ABONO","VALOR A COBRAR","QUIEN REALIZA","VALOR CORRESPONDIENTE"]];
   tl.forEach(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
-    rows.push([r.date,r.cedula,r.cliente,r.celular,r.servicio,r.tipo,r.valor,r.abono,r.aCobrar,r.quienRealiza,Math.round((r.valor||0)*part)]); });
-  downloadFile("cierre-"+date+".csv","﻿"+rows.map(csvRow).join("\n"),"text/csv");
+    rows.push([r.date,r.hora||'',r.horaFin||'',r.cedula,r.cliente,r.celular,r.servicio,r.tipo,r.valor,r.abono,r.abonoTipo||'',r.abonoFecha||'',r.aCobrar,r.quienRealiza,Math.round((r.valor||0)*part)]); });
+  const name="cierre-"+date+".csv";
+  const content="﻿"+rows.map(csvRow).join("\n");
+  if(fsSupported()){
+    const res=await saveCsvToTree(name, content, date);
+    if(res){ toast("Guardado en "+(res.base?res.base+" › ":"")+res.year+" › "+res.month+" ✓","ok"); return; }
+  }
+  downloadFile(name, content, "text/csv"); // respaldo: a Descargas
 }
 function exportAllCSV(){
   const rows=[["FECHA","CEDULA","CLIENTE","CELULAR","SERVICIO","TIPO TRANSFERENCIA","VALOR X SERVICIO","VALOR ABONO","VALOR A COBRAR","QUIEN REALIZA","VALOR CORRESPONDIENTE","REGISTRADO POR"]];
@@ -2579,6 +2596,34 @@ async function autoBackup(force){
   }catch(e){ if(force) toast("No se pudo escribir el respaldo","err"); return false; }
 }
 async function forgetBackupFolder(){ await idbSet("backupDir",null); toast("Carpeta olvidada"); if(VIEW==='ajustes') renderAjustes(document.getElementById('main')); }
+/* ---- Carpeta de cierres (CSV) ordenada por Año/Mes ---- */
+async function chooseCsvFolder(){
+  if(!fsSupported()){ toast("Tu navegador no soporta guardar en carpeta. Usa Chrome.","err"); return null; }
+  try{ const h=await window.showDirectoryPicker({mode:"readwrite", id:"lmCsv", startIn:"documents"}); await idbSet("csvDir",h); toast("Carpeta de cierres elegida: "+(h.name||"✓")+" ✓","ok"); return h; }
+  catch(e){ return null; }
+}
+async function getCsvDir(){
+  try{ const h=await idbGet("csvDir"); if(!h) return null;
+    const p=await h.queryPermission({mode:"readwrite"}); if(p==="granted") return h;
+    const r=await h.requestPermission({mode:"readwrite"}); return r==="granted"?h:null;
+  }catch(e){ return null; }
+}
+/* Guarda un CSV dentro de <carpeta>/<Año>/<Mes>/<nombre>, creando las subcarpetas. */
+async function saveCsvToTree(filename, content, dateISO){
+  if(!fsSupported()) return false;
+  let base=await getCsvDir();
+  if(!base){ base=await chooseCsvFolder(); if(!base) return false; }
+  try{
+    const d=new Date(dateISO+'T00:00');
+    const year=String(d.getFullYear());
+    let month=d.toLocaleDateString('es-CO',{month:'long'}); month=month.charAt(0).toUpperCase()+month.slice(1); // "Noviembre"
+    const yh=await base.getDirectoryHandle(year,{create:true});
+    const mh=await yh.getDirectoryHandle(month,{create:true});
+    const fh=await mh.getFileHandle(filename,{create:true});
+    const w=await fh.createWritable(); await w.write(content); await w.close();
+    return {year, month, base:(base.name||'')};
+  }catch(e){ return false; }
+}
 function lastBackupText(){ try{ const t=localStorage.getItem("LMS_lastBackup"); return t?new Date(t).toLocaleString("es-CO"):"nunca"; }catch(e){ return "nunca"; } }
 
 /* ============================ EXCEL (.xlsx) ============================ */

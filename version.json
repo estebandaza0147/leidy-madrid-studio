@@ -1,5 +1,5 @@
 {
-  "version": "1.32.1",
+  "version": "1.33.0",
   "date": "2026-11-30",
-  "notes": "El Super Admin entra a Ajustes sin pedir el PIN, igual que la administradora."
+  "notes": "El CSV del cierre se guarda ordenado por Año/Mes dentro de una carpeta que eliges una vez (ej: C:\\LM). La app crea sola las subcarpetas. CSV con más columnas (horas y detalle del abono)."
 }
