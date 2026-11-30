@@ -1,5 +1,5 @@
 {
-  "version": "1.33.0",
+  "version": "1.34.0",
   "date": "2026-11-30",
-  "notes": "El CSV del cierre se guarda ordenado por Año/Mes dentro de una carpeta que eliges una vez (ej: C:\\LM). La app crea sola las subcarpetas. CSV con más columnas (horas y detalle del abono)."
+  "notes": "Nueva columna lateral de WhatsApp: al tocar un botón de WhatsApp el mensaje se prepara en un panel desplegable (editable) y se abre WhatsApp Web listo para enviar. El panel se ensancha u oculta."
 }

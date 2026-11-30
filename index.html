@@ -316,6 +316,25 @@ tbody tr.wrow:hover > td{background:#fdf5f1}
 .rolpill{font-size:10px;padding:1px 8px;border-radius:999px;background:#efe4fb;color:#7a4fb0;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
 @keyframes actIn{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
 .hr{height:1px;background:var(--line);margin:18px 0;border:none}
+/* ---------- Columna de WhatsApp ---------- */
+#waLauncher{position:fixed;right:0;top:38%;z-index:54;display:flex;flex-direction:column;align-items:center;gap:3px;background:#25D366;color:#fff;border:none;border-radius:14px 0 0 14px;padding:12px 9px;box-shadow:-6px 6px 18px -8px rgba(0,0,0,.4);cursor:pointer}
+#waLauncher .wa-ic{font-size:20px;line-height:1}
+#waLauncher .wa-badge{min-width:18px;height:18px;border-radius:999px;background:#fff;color:#128C4A;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px}
+#waDock{position:fixed;top:0;right:0;height:100vh;width:min(380px,90vw);background:var(--card);border-left:1px solid var(--line);box-shadow:-20px 0 55px -30px rgba(93,58,48,.55);z-index:56;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .3s ease, width .2s ease}
+#waDock.open{transform:none}
+#waDock.wide{width:min(600px,96vw)}
+.wadock-head{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 12px;background:linear-gradient(120deg,#e9fbf0,#fff);border-bottom:1px solid var(--line)}
+.wadock-title{font-size:18px;font-weight:800;color:#128C4A}
+.wadock-btns{display:flex;gap:6px}
+.wadock-btns button{width:32px;height:32px;border-radius:9px;background:var(--cream);border:1px solid var(--line);cursor:pointer;font-size:14px}
+.wadock-btns button:hover{background:var(--rose);color:#fff}
+.wadock-hint{font-size:11.5px;color:var(--muted);padding:8px 16px;border-bottom:1px solid var(--line)}
+.wadock-body{flex:1;overflow-y:auto;padding:14px}
+.wa-item{border:1px solid var(--line);border-left:4px solid #25D366;border-radius:14px;padding:12px;margin-bottom:12px;background:var(--white);animation:actIn .3s both}
+.wa-item-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.wa-tel{font-size:11.5px;color:var(--muted)}
+.wa-msg{width:100%;font-family:inherit;font-size:13px;padding:9px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--cream);resize:vertical}
+.wa-item-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
 @media(max-width:560px){
   .field.col-2{grid-column:span 1}
   .bar-row .bl{width:96px}
@@ -372,6 +391,21 @@ tbody tr.wrow:hover > td{background:#fdf5f1}
       <button class="btn btn-ghost btn-sm" id="btnSwitch">🔄 Cambiar usuario</button>
     </div>
   </div>
+
+  <!-- Columna lateral de WhatsApp -->
+  <button id="waLauncher" title="Mensajes de WhatsApp"><span class="wa-ic">📲</span><span class="wa-badge"></span></button>
+  <aside id="waDock">
+    <div class="wadock-head">
+      <span class="wadock-title">📲 WhatsApp</span>
+      <div class="wadock-btns">
+        <button id="waWide" title="Ensanchar / reducir">⤢</button>
+        <button id="waClear" title="Vaciar lista">🗑️</button>
+        <button id="waHide" title="Ocultar">✕</button>
+      </div>
+    </div>
+    <div class="wadock-hint">El mensaje se abre en WhatsApp Web listo para enviar. Solo das <strong>Send</strong>.</div>
+    <div id="waDockBody" class="wadock-body"></div>
+  </aside>
 </div>
 
 <div id="toast"></div>
@@ -388,7 +422,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.33.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.34.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -713,7 +747,7 @@ document.getElementById('pinInput').addEventListener('keydown',e=>{ if(e.key==='
 function enterApp(){
   document.getElementById('login').style.display="none";
   document.getElementById('app').style.display="flex";
-  updateUserbar(); applyRoleUI(); setView('inicio');
+  updateUserbar(); applyRoleUI(); setView('inicio'); setupWaDock();
   logAct('sesion','Inició sesión', CURRENT.rol==='superadmin'?'Super Admin':(CURRENT.rol==='admin'?'Administradora':'Staff'));
   setTimeout(()=>checkUpdate(true), 1500); // chequeo silencioso de actualización
   setTimeout(()=>{ autoBackup(false); if(syncConfigured()) syncPending(false); }, 2000);
@@ -974,10 +1008,59 @@ function renderRemind(list){
   host.querySelectorAll('[data-remind]').forEach(b=>b.onclick=()=>sendReminder(DB.appointments.find(x=>x.id===b.dataset.remind)));
 }
 function sendReminder(a){
-  if(!a) return; const tel=(a.telefono||"").replace(/\D/g,"");
+  if(!a) return;
   const fecha=new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
-  const msg=encodeURIComponent(`¡Hola ${a.nombre}! Te recordamos tu cita en ${DB.settings.businessName} el ${fecha} a las ${a.hora} para tu servicio de ${a.servicio}.`+(a.abono?` (abono registrado: ${COP(a.abonoValor)})`:``)+` ¡Te esperamos!`);
-  window.open(tel?`https://wa.me/57${tel}?text=${msg}`:`https://wa.me/?text=${msg}`,"_blank");
+  const msg=`¡Hola ${a.nombre}! Te recordamos tu cita en ${DB.settings.businessName} el ${fecha} a las ${a.hora} para tu servicio de ${a.servicio}.`+(a.abono?` (abono registrado: ${COP(a.abonoValor)})`:``)+` ¡Te esperamos!`;
+  waGo(a.nombre, a.telefono, msg);
+}
+/* ===== Columna lateral de WhatsApp (dock) ===== */
+let WA_QUEUE=[];
+function waOpenChat(phone, msg){
+  phone=(phone||'').replace(/\D/g,'');
+  const url = phone ? `https://web.whatsapp.com/send?phone=57${phone}&text=${encodeURIComponent(msg||'')}`
+                    : `https://web.whatsapp.com/send?text=${encodeURIComponent(msg||'')}`;
+  window.open(url,'_blank');
+}
+/* Prepara el mensaje en la columna y abre WhatsApp Web listo para enviar. */
+function waGo(nombre, tel, msg){
+  const phone=(tel||'').replace(/\D/g,'');
+  WA_QUEUE.unshift({ id:uid(), nombre:nombre||'', tel:phone, msg:msg||'' });
+  if(WA_QUEUE.length>40) WA_QUEUE=WA_QUEUE.slice(0,40);
+  waOpenDock(); renderWaDock();
+  waOpenChat(phone, msg);
+}
+function waSetPref(v){ try{ localStorage.setItem('LMS_waOpen', v?'1':'0'); }catch(e){} }
+function waOpenDock(){ const d=document.getElementById('waDock'); if(d) d.classList.add('open'); waSetPref(true); updateWaLauncher(); }
+function waHideDock(){ const d=document.getElementById('waDock'); if(d) d.classList.remove('open'); waSetPref(false); updateWaLauncher(); }
+function updateWaLauncher(){
+  const l=document.getElementById('waLauncher'), d=document.getElementById('waDock'); if(!l||!d) return;
+  l.style.display = d.classList.contains('open') ? 'none' : 'flex';
+  const b=l.querySelector('.wa-badge'); if(b){ b.textContent=WA_QUEUE.length||''; b.style.display=WA_QUEUE.length?'flex':'none'; }
+}
+function renderWaDock(){
+  const body=document.getElementById('waDockBody'); if(!body){ return; }
+  if(!WA_QUEUE.length){ body.innerHTML=`<div class="empty" style="padding:30px 16px"><span class="big">📲</span>Toca el botón <strong>WhatsApp</strong> de una cita o clienta para preparar aquí el mensaje.</div>`; updateWaLauncher(); return; }
+  body.innerHTML=WA_QUEUE.map(w=>`<div class="wa-item" data-id="${w.id}">
+    <div class="wa-item-top"><strong>${esc(w.nombre)||'(sin nombre)'}</strong>${w.tel?`<span class="wa-tel">${esc(w.tel)}</span>`:'<span class="wa-tel" style="color:#c15b5b">⚠️ sin teléfono</span>'}</div>
+    <textarea class="wa-msg" rows="4">${esc(w.msg)}</textarea>
+    <div class="wa-item-actions">
+      <button class="btn btn-sm" style="background:#25D366;color:#fff" data-wasend="${w.id}">📲 Abrir en WhatsApp</button>
+      <button class="btn btn-ghost btn-sm" data-wacopy="${w.id}">Copiar</button>
+      <button class="btn btn-ghost btn-sm" data-wadel="${w.id}">Quitar</button>
+    </div>
+  </div>`).join('');
+  body.querySelectorAll('.wa-msg').forEach(ta=>ta.oninput=()=>{ const w=WA_QUEUE.find(x=>x.id===ta.closest('.wa-item').dataset.id); if(w) w.msg=ta.value; });
+  body.querySelectorAll('[data-wasend]').forEach(b=>b.onclick=()=>{ const w=WA_QUEUE.find(x=>x.id===b.dataset.wasend); const ta=b.closest('.wa-item').querySelector('.wa-msg'); waOpenChat(w.tel, ta.value); });
+  body.querySelectorAll('[data-wacopy]').forEach(b=>b.onclick=()=>{ const ta=b.closest('.wa-item').querySelector('.wa-msg'); try{ navigator.clipboard.writeText(ta.value).then(()=>toast('Mensaje copiado ✓','ok'),()=>{ ta.select(); toast('Selecciona y copia'); }); }catch(e){ ta.select(); } });
+  body.querySelectorAll('[data-wadel]').forEach(b=>b.onclick=()=>{ WA_QUEUE=WA_QUEUE.filter(x=>x.id!==b.dataset.wadel); renderWaDock(); });
+  updateWaLauncher();
+}
+function setupWaDock(){
+  const L=document.getElementById('waLauncher'); if(L) L.onclick=()=>{ waOpenDock(); renderWaDock(); };
+  const hide=document.getElementById('waHide'); if(hide) hide.onclick=()=>waHideDock();
+  const wide=document.getElementById('waWide'); if(wide) wide.onclick=()=>{ const d=document.getElementById('waDock'); if(d) d.classList.toggle('wide'); };
+  const clr=document.getElementById('waClear'); if(clr) clr.onclick=()=>{ WA_QUEUE=[]; renderWaDock(); };
+  renderWaDock(); updateWaLauncher();
 }
 
 /* ---- formulario registrar servicio ---- */
@@ -1397,9 +1480,9 @@ function renderUpcoming(){
       DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:''); renderAgenda(document.getElementById('main')); toast("Cita eliminada"); });
   });
   host.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>{
-    const a=DB.appointments.find(x=>x.id===b.dataset.wa); const tel=(a.telefono||"").replace(/\D/g,"");
-    const msg=encodeURIComponent(`¡Hola ${a.nombre}! Te recordamos tu cita en ${DB.settings.businessName} el ${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})} a las ${a.hora} para tu servicio de ${a.servicio}. ¡Te esperamos!`);
-    window.open(tel?`https://wa.me/57${tel}?text=${msg}`:`https://wa.me/?text=${msg}`,"_blank");
+    const a=DB.appointments.find(x=>x.id===b.dataset.wa);
+    const msg=`¡Hola ${a.nombre}! Te recordamos tu cita en ${DB.settings.businessName} el ${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})} a las ${a.hora} para tu servicio de ${a.servicio}. ¡Te esperamos!`;
+    waGo(a.nombre, a.telefono, msg);
   });
 }
 function openDay(iso){
@@ -2274,9 +2357,9 @@ function openClient(name){
   },"wide");
 }
 function reactivar(name){
-  const c=clientByName(name); const tel=(c&&c.tel||"").replace(/\D/g,"");
-  const msg=encodeURIComponent(`¡Hola ${name}! Te extrañamos en ${DB.settings.businessName}. Tenemos cupos disponibles esta semana, ¿te gustaría agendar tu próxima cita?`);
-  window.open(tel?`https://wa.me/57${tel}?text=${msg}`:`https://wa.me/?text=${msg}`,"_blank");
+  const c=clientByName(name); const tel=(c&&c.tel||"");
+  const msg=`¡Hola ${name}! Te extrañamos en ${DB.settings.businessName}. Tenemos cupos disponibles esta semana, ¿te gustaría agendar tu próxima cita?`;
+  waGo(name, tel, msg);
 }
 function openClientForm(editId){
   const existing = editId ? (DB.clients||[]).find(c=>c.id===editId) : null;
