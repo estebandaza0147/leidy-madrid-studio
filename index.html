@@ -388,7 +388,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.31.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.32.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -781,22 +781,26 @@ function abonoCitaBadge(a){
 }
 /* Dinero EFECTIVAMENTE recibido en la fecha D (para cierres y KPIs del día).
    - De los servicios hechos en D se cuenta solo el RESTO (valor - abono) por su tipo.
-   - El ABONO se cuenta en la fecha en que se abonó (abonoFecha), venga del servicio
-     o de una cita aún no atendida. Así el abono no se cuenta el día de la cita si se
-     hizo antes, sino el día en que entró el dinero. */
+   - El ABONO se cuenta en la fecha en que se abonó (abonoFecha). La fuente de verdad
+     es el REGISTRO del servicio; las reservas (citas) solo aportan su abono cuando aún
+     están pendientes (fecha de hoy en adelante y no atendidas), para no contar el mismo
+     abono dos veces (una en la cita y otra en el registro). */
 function dineroDelDia(D){
-  let ef=0, tr=0, abonos=0, producido=0, restante=0;
-  const add=(monto,tipo)=>{ monto=+monto||0; if(monto<=0)return; if((tipo||'').toUpperCase()==='TRANSFERENCIA') tr+=monto; else ef+=monto; };
+  let ef=0, tr=0, abonosEf=0, abonosTr=0, producido=0, restante=0;
+  const esTr=(tipo)=>(tipo||'').toUpperCase()==='TRANSFERENCIA';
+  const add=(monto,tipo)=>{ monto=+monto||0; if(monto<=0)return; if(esTr(tipo)) tr+=monto; else ef+=monto; };
+  const addAbono=(monto,tipo)=>{ monto=+monto||0; if(monto<=0)return; if(esTr(tipo)){ tr+=monto; abonosTr+=monto; } else { ef+=monto; abonosEf+=monto; } };
   DB.serviceLog.forEach(r=>{
     const ab=+r.abono||0, abF=r.abonoFecha||r.date;
     if(r.date===D){ const rest=Math.max(0,(+r.valor||0)-ab); add(rest, r.tipo); producido+=(+r.valor||0); restante+=rest; }
-    if(ab>0 && abF===D){ add(ab, r.abonoTipo||r.tipo); abonos+=ab; }
+    if(ab>0 && abF===D){ addAbono(ab, r.abonoTipo||r.tipo); }
   });
+  const hoy=todayISO();
   DB.appointments.forEach(a=>{
-    if(a.abono && !a.atendida){ const abF=a.abonoFecha||a.fecha, v=+a.abonoValor||0;
-      if(v>0 && abF===D){ add(v, a.abonoTipo); abonos+=v; } }
+    if(a.abono && !a.atendida && (a.fecha||'')>=hoy){ const abF=a.abonoFecha||a.fecha, v=+a.abonoValor||0;
+      if(v>0 && abF===D){ addAbono(v, a.abonoTipo); } }
   });
-  return {ef, tr, abonos, producido, restante, ingresos:ef+tr};
+  return {ef, tr, abonos:abonosEf+abonosTr, abonosEf, abonosTr, producido, restante, ingresos:ef+tr};
 }
 function renderInicio(m){
   const tl=todayLog();
@@ -1443,7 +1447,7 @@ function openCierre(dateISO){
   // detalle de abonos recibidos ese día (de dónde vinieron)
   const abonosDetalle=[];
   DB.serviceLog.forEach(r=>{ const ab=+r.abono||0; if(ab>0 && (r.abonoFecha||r.date)===date) abonosDetalle.push({nombre:r.cliente, valor:ab, tipo:r.abonoTipo||r.tipo, paraFecha:r.date, servicio:r.servicio}); });
-  DB.appointments.forEach(a=>{ if(a.abono&&!a.atendida){ const v=+a.abonoValor||0; if(v>0 && (a.abonoFecha||a.fecha)===date) abonosDetalle.push({nombre:a.nombre, valor:v, tipo:a.abonoTipo, paraFecha:a.fecha, servicio:a.servicio, pend:true}); } });
+  DB.appointments.forEach(a=>{ if(a.abono&&!a.atendida&&(a.fecha||'')>=todayISO()){ const v=+a.abonoValor||0; if(v>0 && (a.abonoFecha||a.fecha)===date) abonosDetalle.push({nombre:a.nombre, valor:v, tipo:a.abonoTipo, paraFecha:a.fecha, servicio:a.servicio, pend:true}); } });
   // por trabajadora
   const byW={};
   tl.forEach(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
@@ -1463,7 +1467,8 @@ function openCierre(dateISO){
       <div class="card kpi k2"><div class="lab">🧾 Gastos del día</div><div class="val">${COP(gasto)}</div></div>
     </div>
     <div class="color-preview" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-      <div>Abonos recibidos hoy: <strong>${COP(abonos)}</strong></div>
+      <div>💵 Abono efectivo: <strong>${COP(dd.abonosEf)}</strong></div>
+      <div>🏦 Abono transferencia: <strong>${COP(dd.abonosTr)}</strong></div>
       <div>Producido (${tl.length} servicios): <strong>${COP(producido)}</strong></div>
       <div>Pendiente por cobrar: <strong>${COP(porCobrar)}</strong></div>
       <div>Neto (recibido − gasto): <strong>${COP(ingresos-gasto)}</strong></div>
@@ -1665,7 +1670,7 @@ function renderRegistros(m){
     if(!regDay){ host.innerHTML=''; return; }
     const dr=DB.serviceLog.filter(r=>(r.date||'')===regDay);
     const dd=dineroDelDia(regDay);
-    const ef=dd.ef, tr=dd.tr, abonos=dd.abonos, total=dd.producido;
+    const ef=dd.ef, tr=dd.tr, total=dd.producido;
     const cierre=DB.cierres&&DB.cierres[regDay];
     const fechaBonita=new Date(regDay+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
     const estado = cierre
@@ -1682,9 +1687,10 @@ function renderRegistros(m){
         <div class="mini-stat"><span class="mini-lab">Recibido</span><strong>${COP(dd.ingresos)}</strong></div>
         <div class="mini-stat"><span class="mini-lab">💵 Efectivo</span><strong>${COP(ef)}</strong></div>
         <div class="mini-stat"><span class="mini-lab">🏦 Transferencia</span><strong>${COP(tr)}</strong></div>
-        <div class="mini-stat"><span class="mini-lab">Abonos</span><strong>${COP(abonos)}</strong></div>
+        <div class="mini-stat"><span class="mini-lab">💵 Abono efectivo</span><strong>${COP(dd.abonosEf)}</strong></div>
+        <div class="mini-stat"><span class="mini-lab">🏦 Abono transfer.</span><strong>${COP(dd.abonosTr)}</strong></div>
       </div>
-      <p class="page-sub" style="margin:10px 0 0;font-size:12px"><strong>Producido</strong>: valor de los servicios de este día (no cambia por los abonos). · <strong>Recibido</strong>: dinero que entró este día (los abonos cuentan en su propia fecha). · <strong>Abonos</strong>: lo abonado este día.</p>
+      <p class="page-sub" style="margin:10px 0 0;font-size:12px"><strong>Producido</strong>: valor de los servicios de este día (no cambia por los abonos). · <strong>Recibido</strong>: dinero que entró este día. · <strong>Efectivo/Transferencia</strong> ya incluyen los abonos de este día (los abonos de otra fecha NO se cuentan aquí).</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-rose" id="rg_cierre">🧾 ${cierre?'Ver / rehacer cierre':'Hacer cierre de día'}</button>
         <button class="btn btn-ghost" id="rg_dayClose">Quitar filtro de día</button>
