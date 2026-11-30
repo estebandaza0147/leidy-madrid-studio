@@ -1,5 +1,5 @@
 {
-  "version": "1.34.0",
+  "version": "1.35.0",
   "date": "2026-11-30",
-  "notes": "Nueva columna lateral de WhatsApp: al tocar un botón de WhatsApp el mensaje se prepara en un panel desplegable (editable) y se abre WhatsApp Web listo para enviar. El panel se ensancha u oculta."
+  "notes": "El dinero del dashboard y del cierre ya NO cuenta los abonos de reservas: solo se refleja cuando se registra el servicio (el abono entra con su fecha). Las reservas pendientes se muestran aparte, sin sumar."
 }

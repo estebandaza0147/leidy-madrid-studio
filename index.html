@@ -422,7 +422,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.34.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.35.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -814,11 +814,10 @@ function abonoCitaBadge(a){
   return `<span class="tag tag-ef">${COP(a.abonoValor)}</span> ${metodoTag(a.abonoTipo)}${ftxt?`<br><span style="font-size:11px;color:var(--muted)">abonó el ${ftxt}</span>`:''}`;
 }
 /* Dinero EFECTIVAMENTE recibido en la fecha D (para cierres y KPIs del día).
-   - De los servicios hechos en D se cuenta solo el RESTO (valor - abono) por su tipo.
-   - El ABONO se cuenta en la fecha en que se abonó (abonoFecha). La fuente de verdad
-     es el REGISTRO del servicio; las reservas (citas) solo aportan su abono cuando aún
-     están pendientes (fecha de hoy en adelante y no atendidas), para no contar el mismo
-     abono dos veces (una en la cita y otra en el registro). */
+   SOLO cuenta lo que ya tiene un SERVICIO REGISTRADO: el dinero no se refleja por una
+   reserva/cita; aparece cuando se registra el servicio.
+   - Del servicio hecho en D se cuenta el RESTO (valor - abono) por su tipo.
+   - El ABONO se cuenta en la fecha en que se abonó (abonoFecha) del registro. */
 function dineroDelDia(D){
   let ef=0, tr=0, abonosEf=0, abonosTr=0, producido=0, restante=0;
   const esTr=(tipo)=>(tipo||'').toUpperCase()==='TRANSFERENCIA';
@@ -828,11 +827,6 @@ function dineroDelDia(D){
     const ab=+r.abono||0, abF=r.abonoFecha||r.date;
     if(r.date===D){ const rest=Math.max(0,(+r.valor||0)-ab); add(rest, r.tipo); producido+=(+r.valor||0); restante+=rest; }
     if(ab>0 && abF===D){ addAbono(ab, r.abonoTipo||r.tipo); }
-  });
-  const hoy=todayISO();
-  DB.appointments.forEach(a=>{
-    if(a.abono && !a.atendida && (a.fecha||'')>=hoy){ const abF=a.abonoFecha||a.fecha, v=+a.abonoValor||0;
-      if(v>0 && abF===D){ addAbono(v, a.abonoTipo); } }
   });
   return {ef, tr, abonos:abonosEf+abonosTr, abonosEf, abonosTr, producido, restante, ingresos:ef+tr};
 }
@@ -928,7 +922,7 @@ function openIngresosDetails(){
   const ing=tl.reduce((a,r)=>a+(+r.valor||0),0);
   const dd=dineroDelDia(todayISO());
   const ef=dd.ef, tr=dd.tr;
-  const citaAb=DB.appointments.filter(a=>a.abono&&!a.atendida&&(a.abonoFecha||a.fecha)===todayISO());
+  const citaAb=DB.appointments.filter(a=>a.abono&&!a.atendida&&a.fecha===todayISO());
   const metodo=metodoTag;
   const resumen=`
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
@@ -957,8 +951,8 @@ function openIngresosDetails(){
       <thead><tr><th>Clienta</th><th>Servicio</th><th>Valor</th><th>Abonó</th><th>Pagó el resto</th><th>Realiza</th></tr></thead>
       <tbody>${filas}</tbody></table></div>`;
   const tablaCitas = citaAb.length ? `
-    <h3 style="font-size:15px;margin:18px 0 8px">Abonos recibidos hoy (reservas)</h3>
-    <p class="page-sub" style="margin:0 0 8px">Depósitos cuyo dinero entró hoy, aunque la cita sea otro día.</p>
+    <h3 style="font-size:15px;margin:18px 0 8px">Abonos de reservas de hoy (pendientes)</h3>
+    <p class="page-sub" style="margin:0 0 8px"><strong>No</strong> se cuentan en el dinero de arriba. Entran cuando registres el servicio de la clienta.</p>
     <div class="table-wrap"><table>
       <thead><tr><th>Clienta</th><th>Abonó</th><th>Método</th><th>Para la cita del</th><th>Trabajadora</th></tr></thead>
       <tbody>${citaAb.map(a=>`<tr${wrowAttr(WORKER_COLOR_HEX[appointmentColor(a)])}>
@@ -1530,7 +1524,6 @@ function openCierre(dateISO){
   // detalle de abonos recibidos ese día (de dónde vinieron)
   const abonosDetalle=[];
   DB.serviceLog.forEach(r=>{ const ab=+r.abono||0; if(ab>0 && (r.abonoFecha||r.date)===date) abonosDetalle.push({nombre:r.cliente, valor:ab, tipo:r.abonoTipo||r.tipo, paraFecha:r.date, servicio:r.servicio}); });
-  DB.appointments.forEach(a=>{ if(a.abono&&!a.atendida&&(a.fecha||'')>=todayISO()){ const v=+a.abonoValor||0; if(v>0 && (a.abonoFecha||a.fecha)===date) abonosDetalle.push({nombre:a.nombre, valor:v, tipo:a.abonoTipo, paraFecha:a.fecha, servicio:a.servicio, pend:true}); } });
   // por trabajadora
   const byW={};
   tl.forEach(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
