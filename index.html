@@ -370,7 +370,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.27.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.28.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -724,15 +724,40 @@ function metodoTag(t){ const u=(t||'').toUpperCase();
   if(u==='TRANSFERENCIA') return '<span class="tag tag-tr">🏦 Transferencia</span>';
   if(u==='EFECTIVO') return '<span class="tag tag-ef">💵 Efectivo</span>';
   return t?`<span class="tag">${esc(t)}</span>`:''; }
+/* Fecha corta legible (YYYY-MM-DD -> "30 nov") */
+function fechaCorta(iso){ return iso?new Date(iso+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'}):''; }
+/* Insignia del abono de una CITA: monto + método + fecha en que abonó. */
+function abonoCitaBadge(a){
+  if(!a||!a.abono) return '<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>';
+  const ftxt=fechaCorta(a.abonoFecha||a.fecha);
+  return `<span class="tag tag-ef">${COP(a.abonoValor)}</span> ${metodoTag(a.abonoTipo)}${ftxt?`<br><span style="font-size:11px;color:var(--muted)">abonó el ${ftxt}</span>`:''}`;
+}
+/* Dinero EFECTIVAMENTE recibido en la fecha D (para cierres y KPIs del día).
+   - De los servicios hechos en D se cuenta solo el RESTO (valor - abono) por su tipo.
+   - El ABONO se cuenta en la fecha en que se abonó (abonoFecha), venga del servicio
+     o de una cita aún no atendida. Así el abono no se cuenta el día de la cita si se
+     hizo antes, sino el día en que entró el dinero. */
+function dineroDelDia(D){
+  let ef=0, tr=0, abonos=0, producido=0, restante=0;
+  const add=(monto,tipo)=>{ monto=+monto||0; if(monto<=0)return; if((tipo||'').toUpperCase()==='TRANSFERENCIA') tr+=monto; else ef+=monto; };
+  DB.serviceLog.forEach(r=>{
+    const ab=+r.abono||0, abF=r.abonoFecha||r.date;
+    if(r.date===D){ const rest=Math.max(0,(+r.valor||0)-ab); add(rest, r.tipo); producido+=(+r.valor||0); restante+=rest; }
+    if(ab>0 && abF===D){ add(ab, r.abonoTipo||r.tipo); abonos+=ab; }
+  });
+  DB.appointments.forEach(a=>{
+    if(a.abono && !a.atendida){ const abF=a.abonoFecha||a.fecha, v=+a.abonoValor||0;
+      if(v>0 && abF===D){ add(v, a.abonoTipo); abonos+=v; } }
+  });
+  return {ef, tr, abonos, producido, restante, ingresos:ef+tr};
+}
 function renderInicio(m){
   const tl=todayLog();
   const ingresos=tl.reduce((a,r)=>a+(r.valor||0),0);
   const porCobrar=tl.reduce((a,r)=>a+(r.aCobrar||0),0);
-  const abonosServ=tl.reduce((a,r)=>a+(r.abono||0),0);
-  const abonosCitas=DB.appointments.filter(a=>a.fecha===todayISO()&&a.abono&&!a.atendida).reduce((s,a)=>s+(a.abonoValor||0),0);
-  const abonos=abonosServ+abonosCitas;   // abonos de servicios + de citas (los de no-show quedan registrados)
-  const efectivo=tl.reduce((a,r)=>a+moneySplit(r).ef,0);
-  const transfer=tl.reduce((a,r)=>a+moneySplit(r).tr,0);
+  const dd=dineroDelDia(todayISO());   // dinero realmente recibido hoy (abonos por su fecha)
+  const abonos=dd.abonos;              // abonos cuyo dinero entró hoy
+  const efectivo=dd.ef, transfer=dd.tr;
   const citasHoy=DB.appointments.filter(a=>a.fecha===todayISO());
   const hora=new Date().getHours();
   const saludo = hora<12?"Buenos días":hora<19?"Buenas tardes":"Buenas noches";
@@ -752,9 +777,9 @@ function renderInicio(m){
 
     <div class="grid kpis">
       <div class="card kpi k1"><div class="lab">💰 Ingresos de hoy</div><div class="val">${COP(ingresos)}</div><div class="sub">${tl.length} servicio(s) registrados${tl.length?` · <button class="mini-link" id="ingDetalles" style="font-size:12.5px">Detalles →</button>`:''}</div></div>
-      <div class="card kpi k2"><div class="lab">💵 Abonos</div><div class="val">${COP(abonos)}</div><div class="sub">citas y servicios de hoy</div></div>
-      <div class="card kpi k3"><div class="lab">💵 En efectivo</div><div class="val">${COP(efectivo)}</div></div>
-      <div class="card kpi k5"><div class="lab">🏦 En transferencia</div><div class="val">${COP(transfer)}</div></div>
+      <div class="card kpi k2"><div class="lab">💵 Abonos</div><div class="val">${COP(abonos)}</div><div class="sub">recibidos hoy</div></div>
+      <div class="card kpi k3"><div class="lab">💵 En efectivo</div><div class="val">${COP(efectivo)}</div><div class="sub">recibido hoy</div></div>
+      <div class="card kpi k5"><div class="lab">🏦 En transferencia</div><div class="val">${COP(transfer)}</div><div class="sub">recibido hoy</div></div>
       <div class="card kpi k4" id="kpiCitasHoy" style="cursor:pointer"><div class="lab">📅 Citas de hoy</div><div class="val">${citasHoy.length}</div><div class="sub">${citasHoy.length?'Toca para ver y contactar →':(citasHoy.filter(a=>!a.abono).length+' sin abono')}</div></div>
     </div>
 
@@ -816,28 +841,27 @@ function renderInicio(m){
 function openIngresosDetails(){
   const tl=todayLog();
   const ing=tl.reduce((a,r)=>a+(+r.valor||0),0);
-  let ef=0, tr=0, abServ=0;
-  tl.forEach(r=>{ const s=moneySplit(r); ef+=s.ef; tr+=s.tr; abServ+=(+r.abono||0); });
-  const citaAb=DB.appointments.filter(a=>a.fecha===todayISO()&&a.abono&&!a.atendida);
-  const abCitas=citaAb.reduce((a,x)=>a+(+x.abonoValor||0),0);
-  const metodo=(t)=>{ const u=(t||'').toUpperCase();
-    if(u==='TRANSFERENCIA') return '<span class="tag tag-tr">🏦 Transferencia</span>';
-    if(u==='EFECTIVO') return '<span class="tag tag-ef">💵 Efectivo</span>';
-    return t?`<span class="tag">${esc(t)}</span>`:''; };
+  const dd=dineroDelDia(todayISO());
+  const ef=dd.ef, tr=dd.tr;
+  const citaAb=DB.appointments.filter(a=>a.abono&&!a.atendida&&(a.abonoFecha||a.fecha)===todayISO());
+  const metodo=metodoTag;
   const resumen=`
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
-      <div class="mini-stat"><span class="mini-lab">Ingresos</span><strong>${COP(ing)}</strong></div>
+      <div class="mini-stat"><span class="mini-lab">Producido</span><strong>${COP(ing)}</strong></div>
+      <div class="mini-stat"><span class="mini-lab">Recibido</span><strong>${COP(dd.ingresos)}</strong></div>
       <div class="mini-stat"><span class="mini-lab">💵 Efectivo</span><strong>${COP(ef)}</strong></div>
       <div class="mini-stat"><span class="mini-lab">🏦 Transferencia</span><strong>${COP(tr)}</strong></div>
-      <div class="mini-stat"><span class="mini-lab">Abonos</span><strong>${COP(abServ+abCitas)}</strong></div>
+      <div class="mini-stat"><span class="mini-lab">Abonos hoy</span><strong>${COP(dd.abonos)}</strong></div>
     </div>`;
   const filas = tl.length ? tl.map(r=>{
     const ab=+r.abono||0, rest=Math.max(0,(+r.valor||0)-ab);
+    const abF=r.abonoFecha||r.date, abFtxt=fechaCorta(abF);
+    const mismoDia = abF===r.date;
     return `<tr${wrowAttr(workerHex(r.quienRealiza))}>
       <td>${esc(r.cliente)||'—'}</td>
       <td>${esc(r.servicio)||'—'}${notaLine(r)}</td>
       <td class="num"><strong>${COP(r.valor||0)}</strong></td>
-      <td>${ab>0?`${COP(ab)}<br>${metodo(r.abonoTipo||r.tipo)}`:'<span style="color:var(--muted)">Sin abono</span>'}</td>
+      <td>${ab>0?`${COP(ab)}<br>${metodo(r.abonoTipo||r.tipo)}${abFtxt?`<br><span style="font-size:11px;color:var(--muted)">el ${abFtxt}${mismoDia?'':' (otro día)'}</span>`:''}`:'<span style="color:var(--muted)">Sin abono</span>'}</td>
       <td>${rest>0?`${COP(rest)}<br>${metodo(r.tipo)}`:'<span style="color:var(--muted)">$0</span>'}</td>
       <td>${esc(r.quienRealiza)||'—'}</td>
     </tr>`; }).join('')
@@ -848,15 +872,15 @@ function openIngresosDetails(){
       <thead><tr><th>Clienta</th><th>Servicio</th><th>Valor</th><th>Abonó</th><th>Pagó el resto</th><th>Realiza</th></tr></thead>
       <tbody>${filas}</tbody></table></div>`;
   const tablaCitas = citaAb.length ? `
-    <h3 style="font-size:15px;margin:18px 0 8px">Abonos de reservas de hoy</h3>
-    <p class="page-sub" style="margin:0 0 8px">Depósitos de citas agendadas para hoy que aún no se han atendido.</p>
+    <h3 style="font-size:15px;margin:18px 0 8px">Abonos recibidos hoy (reservas)</h3>
+    <p class="page-sub" style="margin:0 0 8px">Depósitos cuyo dinero entró hoy, aunque la cita sea otro día.</p>
     <div class="table-wrap"><table>
-      <thead><tr><th>Clienta</th><th>Hora</th><th>Abonó</th><th>Método</th><th>Trabajadora</th></tr></thead>
-      <tbody>${citaAb.map(a=>`<tr>
+      <thead><tr><th>Clienta</th><th>Abonó</th><th>Método</th><th>Para la cita del</th><th>Trabajadora</th></tr></thead>
+      <tbody>${citaAb.map(a=>`<tr${wrowAttr(WORKER_COLOR_HEX[appointmentColor(a)])}>
         <td>${esc(a.nombre)||'—'}</td>
-        <td>${horaRange(a)}</td>
         <td class="num"><strong>${COP(a.abonoValor||0)}</strong></td>
         <td>${metodo(a.abonoTipo)}</td>
+        <td>${a.fecha?new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'}):'—'} ${esc(horaRange(a))}</td>
         <td>${esc(a.trabajadora)||'—'}</td></tr>`).join('')}</tbody></table></div>` : '';
   openModal("Detalles de ingresos de hoy","📋",resumen+tablaServ+tablaCitas,
     [{label:"Cerrar",cls:"btn-ghost",id:"idet_x"}],()=>{ q('#idet_x').onclick=closeModal; },"wide");
@@ -873,7 +897,7 @@ function renderTodayCitas(){
       <td>${a.telefono?esc(a.telefono):'<span style="color:var(--muted)">—</span>'}</td>
       <td>${esc(a.servicio)||'<span style="color:var(--muted)">—</span>'}</td>
       <td>${esc(a.trabajadora)||'<span style="color:var(--muted)">—</span>'}</td>
-      <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
+      <td>${abonoCitaBadge(a)}</td>
       <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-ec="${a.id}" title="Editar">✏️</button>${a.telefono?` <button class="btn btn-rose btn-sm" data-wc="${a.id}" title="WhatsApp">📲</button>`:''}${isAdmin()?` <button class="btn btn-danger btn-sm" data-dc="${a.id}" title="Eliminar">✕</button>`:''}</td>
     </tr>`).join("")}</tbody></table></div>`;
   host.querySelectorAll('[data-ec]').forEach(b=>b.onclick=()=>openEditAppointment(b.dataset.ec));
@@ -894,7 +918,7 @@ function renderRemind(list){
       <td><strong>${horaRange(a)}</strong></td>
       <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}${notaLine(a)}</td>
       <td>${esc(a.servicio)}</td><td>${esc(a.trabajadora)}</td>
-      <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
+      <td>${abonoCitaBadge(a)}</td>
       <td><button class="btn btn-rose btn-sm" data-remind="${a.id}">📲 WhatsApp</button></td></tr>`).join("")}</tbody></table></div>`;
   host.querySelectorAll('[data-remind]').forEach(b=>b.onclick=()=>sendReminder(DB.appointments.find(x=>x.id===b.dataset.remind)));
 }
@@ -1002,9 +1026,9 @@ function mountServiceForm(host, onSaved){
     const hora=fHora.value||'', horaFin=fHoraFin.value||'';
     let abonoRest=+abono.value||0;  // el abono total se reparte entre los servicios
     const abonoTipoVal=(+abono.value>0)?abTipo.value:'';
-    // fecha del abono: si viene de una reserva previa, la fecha en que se reservó; si no, hoy.
+    // fecha del abono: la guardada en la reserva; si no, la fecha de reserva; si es del día, hoy.
     const lc = loadedCitaId ? DB.appointments.find(a=>a.id===loadedCitaId) : null;
-    const abonoFecha0 = (lc && lc.ts) ? localISO(new Date(lc.ts)) : date;
+    const abonoFecha0 = lc ? (lc.abonoFecha || (lc.ts?localISO(new Date(lc.ts)):date)) : date;
     const nuevos=[];
     servicios.forEach((x,idx)=>{
       const ap=Math.min(abonoRest, x.valor); abonoRest-=ap;
@@ -1118,9 +1142,10 @@ function openReservar(preFecha){
       <button type="button" class="chip" id="ab_no">No ha abonado</button>
       <button type="button" class="chip" id="ab_si">Sí abonó</button>
     </div>
-    <div id="abonoWrap" class="form-grid" style="margin-top:12px;max-width:440px">
+    <div id="abonoWrap" class="form-grid" style="margin-top:12px;max-width:680px">
       <div class="field"><label class="lab">¿Con cuánto dinero?</label><input id="r_abonoVal" type="number" value="0" placeholder="0"></div>
       <div class="field"><label class="lab">¿Cómo pagó el abono?</label><select id="r_abonoTipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
+      <div class="field"><label class="lab">¿Qué día abonó?</label><input type="date" id="r_abonoFecha" value="${todayISO()}"></div>
     </div>
     <div class="color-preview" id="colorPrev"></div>
     <div id="r_conflict"></div>
@@ -1166,7 +1191,7 @@ function openReservar(preFecha){
       if(conf){ toast(conflictMsg(conf).replace('⚠️ ',''),"err"); checkConflict(); return; }
       const ap={ id:uid(), nombre, telefono:q('#r_tel').value.trim(), fecha:q('#r_fecha').value,
         hora:hora.value, horaFin:horaFin.value, servicio:svc.value, trabajadora:worker.value, valor:+valor.value||priceOf(svc.value),
-        abono, abonoValor:abono?(+abVal.value||0):0, abonoTipo:abono?q('#r_abonoTipo').value:'', nota:q('#r_nota').value.trim(), estado:"agendada", createdBy:CURRENT.name, ts:Date.now(), synced:false };
+        abono, abonoValor:abono?(+abVal.value||0):0, abonoTipo:abono?q('#r_abonoTipo').value:'', abonoFecha:abono?(q('#r_abonoFecha').value||todayISO()):'', nota:q('#r_nota').value.trim(), estado:"agendada", createdBy:CURRENT.name, ts:Date.now(), synced:false };
       DB.appointments.push(ap); upsertClient(nombre, q('#r_tel').value.trim()); save(); closeModal(); toast("Cita agendada ✓","ok");
       pushAppointment(ap);
       if(VIEW==='agenda') renderAgenda(document.getElementById('main'));
@@ -1255,9 +1280,10 @@ function openEditAppointment(id){
       <button type="button" class="chip" id="eab_no">No ha abonado</button>
       <button type="button" class="chip" id="eab_si">Sí abonó</button>
     </div>
-    <div id="eabonoWrap" class="form-grid" style="margin-top:12px;max-width:440px">
+    <div id="eabonoWrap" class="form-grid" style="margin-top:12px;max-width:680px">
       <div class="field"><label class="lab">¿Con cuánto?</label><input id="e_abonoVal" type="number" value="${ap.abonoValor||0}"></div>
       <div class="field"><label class="lab">¿Cómo pagó el abono?</label><select id="e_abonoTipo">${DB.paymentTypes.map(t=>`<option ${t===ap.abonoTipo?'selected':''}>${esc(t)}</option>`).join("")}</select></div>
+      <div class="field"><label class="lab">¿Qué día abonó?</label><input type="date" id="e_abonoFecha" value="${ap.abonoFecha||ap.fecha||todayISO()}"></div>
     </div>
     <div class="color-preview" id="ecolorPrev"></div>
     <div class="field" style="margin-top:14px"><label class="lab">📝 Nota (opcional)</label><textarea id="e_nota" rows="2" placeholder="Algo para recordar de la cliente o la cita…" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical">${esc(ap.nota||'')}</textarea></div>`;
@@ -1283,7 +1309,7 @@ function openEditAppointment(id){
       if(conf){ toast(conflictMsg(conf).replace('⚠️ ',''),"err"); return; }
       ap.nombre=nombre; ap.telefono=q('#e_tel').value.trim(); ap.fecha=q('#e_fecha').value||ap.fecha;
       ap.hora=hora.value||ap.hora; ap.horaFin=horaFin.value||ap.horaFin; ap.trabajadora=worker.value; ap.servicio=svc.value||ap.servicio;
-      ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; ap.abonoTipo=abono?q('#e_abonoTipo').value:''; ap.nota=q('#e_nota').value.trim(); if(ap.calColor) delete ap.calColor;
+      ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; ap.abonoTipo=abono?q('#e_abonoTipo').value:''; ap.abonoFecha=abono?(q('#e_abonoFecha').value||ap.fecha):''; ap.nota=q('#e_nota').value.trim(); if(ap.calColor) delete ap.calColor;
       save(); closeModal(); toast("Cita actualizada ✓","ok");
       if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
     };
@@ -1304,7 +1330,7 @@ function renderUpcoming(){
         <td><span class="worker-dot" style="background:${col}"></span><strong>${esc(a.nombre)}</strong>${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}${notaLine(a)}</td>
         <td>${esc(a.servicio)}</td>
         <td>${esc(a.trabajadora)}</td>
-        <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
+        <td>${abonoCitaBadge(a)}</td>
         <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-editap="${a.id}" title="Editar">✏️</button> <button class="btn btn-ghost btn-sm" data-wa="${a.id}" title="WhatsApp">📲</button>${isAdmin()?` <button class="btn btn-danger btn-sm" data-delap="${a.id}">✕</button>`:''}</td>
       </tr>`;}).join("")}</tbody></table></div>`;
   host.querySelectorAll('[data-editap]').forEach(b=>b.onclick=()=>openEditAppointment(b.dataset.editap));
@@ -1332,7 +1358,7 @@ function openDay(iso){
       <td>${a.telefono?esc(a.telefono):'<span style="color:var(--muted)">—</span>'}</td>
       <td>${esc(a.servicio)||'<span style="color:var(--muted)">—</span>'}</td>
       <td>${esc(a.trabajadora)||'<span style="color:var(--muted)">—</span>'}</td>
-      <td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td>
+      <td>${abonoCitaBadge(a)}</td>
       <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-editday="${a.id}" title="Editar">✏️</button>${a.telefono?` <button class="btn btn-rose btn-sm" data-waday="${a.id}" title="WhatsApp">📲</button>`:''}${isAdmin()?` <button class="btn btn-danger btn-sm" data-delday="${a.id}" title="Eliminar">✕</button>`:''}</td>
     </tr>`).join("")}</tbody></table></div>` : `<div class="empty"><span class="big">🌸</span>Sin citas este día.</div>`);
   openModal(d,"📅",body,[{label:"＋ Agendar en este día",cls:"btn-rose",id:"day_add"},{label:"Cerrar",cls:"btn-ghost",id:"day_x"}],()=>{
@@ -1355,12 +1381,17 @@ function openCierre(dateISO){
   const date=dateISO||todayISO();
   const tl=DB.serviceLog.filter(r=>r.date===date);
   const gastosDia=DB.gastos.filter(g=>g.fecha===date);
-  const efectivo=tl.reduce((a,r)=>a+moneySplit(r).ef,0);
-  const transfer=tl.reduce((a,r)=>a+moneySplit(r).tr,0);
-  const ingresos=efectivo+transfer;
-  const abonos=tl.reduce((a,r)=>a+(r.abono||0),0);
+  const dd=dineroDelDia(date);                 // dinero realmente recibido ese día
+  const efectivo=dd.ef, transfer=dd.tr;
+  const ingresos=dd.ingresos;                  // recibido = efectivo + transferencia
+  const abonos=dd.abonos;                       // abonos cuyo dinero entró ESE día
+  const producido=dd.producido;                 // valor de los servicios hechos ese día
   const porCobrar=tl.reduce((a,r)=>a+(r.aCobrar||0),0);
   const gasto=gastosDia.reduce((a,g)=>a+(g.valor||0),0);
+  // detalle de abonos recibidos ese día (de dónde vinieron)
+  const abonosDetalle=[];
+  DB.serviceLog.forEach(r=>{ const ab=+r.abono||0; if(ab>0 && (r.abonoFecha||r.date)===date) abonosDetalle.push({nombre:r.cliente, valor:ab, tipo:r.abonoTipo||r.tipo, paraFecha:r.date, servicio:r.servicio}); });
+  DB.appointments.forEach(a=>{ if(a.abono&&!a.atendida){ const v=+a.abonoValor||0; if(v>0 && (a.abonoFecha||a.fecha)===date) abonosDetalle.push({nombre:a.nombre, valor:v, tipo:a.abonoTipo, paraFecha:a.fecha, servicio:a.servicio, pend:true}); } });
   // por trabajadora
   const byW={};
   tl.forEach(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
@@ -1374,16 +1405,20 @@ function openCierre(dateISO){
     : `<div class="color-preview" style="background:#fdeaea;color:#c15b5b;margin-bottom:16px"><strong>⚠️ Este día aún no tiene cierre.</strong> Revisa los números y toca “Marcar cierre hecho”.</div>`;
   const body=estadoBanner+`
     <div class="grid kpis" style="margin-bottom:18px">
-      <div class="card kpi k1"><div class="lab">Ingreso total</div><div class="val">${COP(ingresos)}</div><div class="sub">${tl.length} servicios</div></div>
-      <div class="card kpi k3"><div class="lab">Efectivo</div><div class="val">${COP(efectivo)}</div></div>
-      <div class="card kpi k4"><div class="lab">Transferencia</div><div class="val">${COP(transfer)}</div></div>
-      <div class="card kpi k2"><div class="lab">Gastos del día</div><div class="val">${COP(gasto)}</div></div>
+      <div class="card kpi k1"><div class="lab">💰 Recibido en el día</div><div class="val">${COP(ingresos)}</div><div class="sub">efectivo + transferencia</div></div>
+      <div class="card kpi k3"><div class="lab">💵 Efectivo</div><div class="val">${COP(efectivo)}</div></div>
+      <div class="card kpi k4"><div class="lab">🏦 Transferencia</div><div class="val">${COP(transfer)}</div></div>
+      <div class="card kpi k2"><div class="lab">🧾 Gastos del día</div><div class="val">${COP(gasto)}</div></div>
     </div>
-    <div class="color-preview" style="justify-content:space-between">
-      <div>Abonos recibidos: <strong>${COP(abonos)}</strong></div>
+    <div class="color-preview" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div>Abonos recibidos hoy: <strong>${COP(abonos)}</strong></div>
+      <div>Producido (${tl.length} servicios): <strong>${COP(producido)}</strong></div>
       <div>Pendiente por cobrar: <strong>${COP(porCobrar)}</strong></div>
-      <div>Neto (ingreso − gasto): <strong>${COP(ingresos-gasto)}</strong></div>
+      <div>Neto (recibido − gasto): <strong>${COP(ingresos-gasto)}</strong></div>
     </div>
+    ${abonosDetalle.length?`<h3 style="margin:20px 0 10px;font-size:17px">Abonos recibidos este día</h3>
+    <div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Servicio</th><th>Método</th><th class="num">Abono</th><th>Para la cita del</th></tr></thead>
+    <tbody>${abonosDetalle.map(x=>`<tr${wrowAttr(x.pend?'#C2A06B':'#8FB996')}><td>${esc(x.nombre)||'—'}</td><td>${esc(x.servicio)||'—'}</td><td>${metodoTag(x.tipo)}</td><td class="num"><strong>${COP(x.valor)}</strong></td><td>${x.paraFecha?new Date(x.paraFecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'}):'—'}${x.pend?' <span class="tag" style="background:#fff3e0;color:#b8742a;font-size:10px">pendiente</span>':''}</td></tr>`).join('')}</tbody></table></div>`:''}
     <h3 style="margin:20px 0 10px;font-size:17px">Por trabajadora</h3>
     ${Object.keys(byW).length?`<div class="table-wrap"><table><thead><tr><th>Trabajadora</th><th class="num">Servicios</th><th class="num">Producido</th><th class="num">Participación</th><th class="num">Le corresponde</th></tr></thead><tbody>${
       Object.entries(byW).map(([n,v])=>{const c=(workerByName(n)||{}).color;return `<tr><td><span class="worker-dot" style="background:${c?WORKER_COLOR_HEX[c]:'#ccc'}"></span>${esc(n)}</td><td class="num">${v.n}</td><td class="num">${COP(v.bruto)}</td><td class="num">${Math.round(v.p*100)}%</td><td class="num"><strong>${COP(v.part)}</strong></td></tr>`}).join("")
@@ -1577,10 +1612,8 @@ function renderRegistros(m){
     const host=document.getElementById('rg_dayPanel'); if(!host) return;
     if(!regDay){ host.innerHTML=''; return; }
     const dr=DB.serviceLog.filter(r=>(r.date||'')===regDay);
-    const ef=dr.reduce((a,r)=>a+moneySplit(r).ef,0);
-    const tr=dr.reduce((a,r)=>a+moneySplit(r).tr,0);
-    const abonos=dr.reduce((a,r)=>a+(+r.abono||0),0);
-    const total=dr.reduce((a,r)=>a+(+r.valor||0),0);
+    const dd=dineroDelDia(regDay);
+    const ef=dd.ef, tr=dd.tr, abonos=dd.abonos, total=dd.producido;
     const cierre=DB.cierres&&DB.cierres[regDay];
     const fechaBonita=new Date(regDay+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
     const estado = cierre
@@ -1593,7 +1626,8 @@ function renderRegistros(m){
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
         <div class="mini-stat"><span class="mini-lab">Servicios</span><strong>${dr.length}</strong></div>
-        <div class="mini-stat"><span class="mini-lab">Total</span><strong>${COP(total)}</strong></div>
+        <div class="mini-stat"><span class="mini-lab">Producido</span><strong>${COP(total)}</strong></div>
+        <div class="mini-stat"><span class="mini-lab">Recibido</span><strong>${COP(dd.ingresos)}</strong></div>
         <div class="mini-stat"><span class="mini-lab">💵 Efectivo</span><strong>${COP(ef)}</strong></div>
         <div class="mini-stat"><span class="mini-lab">🏦 Transferencia</span><strong>${COP(tr)}</strong></div>
         <div class="mini-stat"><span class="mini-lab">Abonos</span><strong>${COP(abonos)}</strong></div>
@@ -2070,7 +2104,7 @@ function openClient(name){
     <h3 style="margin:16px 0 10px;font-size:16px">📅 Historial de citas <span class="pill-count">${citas.length}</span></h3>
     ${citas.length?`<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Hora</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Estado</th></tr></thead><tbody>${citas.map(a=>{
       const futura=a.fecha>=todayISO();
-      return `<tr><td>${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'2-digit'})}</td><td>${esc(a.hora||'')}</td><td>${esc(a.servicio)}</td><td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.trabajadora||'')}</td><td>${a.abono?`<span class="tag tag-ef">${COP(a.abonoValor)}</span>`:'<span class="tag" style="background:#eaf4f8;color:#2a7f9a">Sin abono</span>'}</td><td>${futura?'<span class="tag" style="background:#eef7f0;color:#3c8c5e">Próxima</span>':'<span class="tag" style="background:var(--cream);color:var(--muted)">Pasada</span>'}</td></tr>`;}).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Aún no tiene citas agendadas.</div>'}
+      return `<tr><td>${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'2-digit'})}</td><td>${esc(a.hora||'')}</td><td>${esc(a.servicio)}</td><td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.trabajadora||'')}</td><td>${abonoCitaBadge(a)}</td><td>${futura?'<span class="tag" style="background:#eef7f0;color:#3c8c5e">Próxima</span>':'<span class="tag" style="background:var(--cream);color:var(--muted)">Pasada</span>'}</td></tr>`;}).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Aún no tiene citas agendadas.</div>'}
     <h3 style="margin:18px 0 10px;font-size:16px">💅 Historial de servicios <span class="pill-count">${hist.length}</span></h3>
     ${hist.length?`<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th></tr></thead><tbody>${hist.map(r=>`<tr${wrowAttr(workerHex(r.quienRealiza))}><td>${r.date}</td><td>${esc(r.servicio)}${notaLine(r)}</td><td>${esc(r.quienRealiza)}</td><td class="num">${COP(r.valor)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Sin servicios registrados aún.</div>'}`;
   const foot=[{label:"✏️ Editar",cls:"btn-ghost",id:"cli_edit"},{label:"📅 Agendar cita",cls:"btn-gold",id:"cli_cita"},{label:"📲 WhatsApp",cls:"btn-rose",id:"cli_wa"},{label:"Cerrar",cls:"btn-ghost",id:"cli_x"}];

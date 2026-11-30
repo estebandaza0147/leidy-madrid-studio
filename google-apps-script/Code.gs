@@ -8,6 +8,15 @@
 var MESES = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO',
              'JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
 
+/* Texto del abono para la descripción del evento: monto, método y fecha en que abonó. */
+function abonoTexto(a){
+  if(!a.abono) return 'NO HA ABONADO';
+  var t = '' + (a.abonoValor||0);
+  if(a.abonoTipo)  t += ' (' + a.abonoTipo + ')';
+  if(a.abonoFecha) t += ' · abonó el ' + a.abonoFecha;
+  return t;
+}
+
 /* ---- Entrada de datos (envíos desde el programa) ---- */
 function doPost(e){
   var cb = e && e.parameter && e.parameter.callback;
@@ -185,7 +194,7 @@ function crearCita(a){
   var titulo = (a.nombre||'Cita') + ' — ' + (a.servicio||'');
   var desc = 'Tel: ' + (a.telefono||'') +
              '\nTrabajadora: ' + (a.trabajadora||'') +
-             '\nAbono: ' + (a.abono ? a.abonoValor : 'NO HA ABONADO') +
+             '\nAbono: ' + abonoTexto(a) +
              (a.nota ? '\nNota: ' + a.nota : '') +
              '\nAgendado en Leidy Madrid Studio';
   var ev = cal.createEvent(titulo, ini, fin, {description: desc});
@@ -226,7 +235,7 @@ function actualizarCita(a){
     ev.setTitle((a.nombre||'Cita') + ' — ' + (a.servicio||''));
     var desc = 'Tel: ' + (a.telefono||'') +
                '\nTrabajadora: ' + (a.trabajadora||'') +
-               '\nAbono: ' + (a.abono ? a.abonoValor : 'NO HA ABONADO') +
+               '\nAbono: ' + abonoTexto(a) +
                (a.nota ? '\nNota: ' + a.nota : '') +
                '\nAgendado en Leidy Madrid Studio';
     ev.setDescription(desc);
