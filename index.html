@@ -298,6 +298,23 @@ tbody tr.wrow:hover > td{background:#fdf5f1}
 .mini-stat .mini-lab{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
 .mini-stat strong{font-size:17px;color:var(--ink)}
 .pill-count{background:var(--rose);color:#fff;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin-left:4px}
+/* ---------- Supervisar (bitácora) ---------- */
+.sup-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.sup-card{border-radius:18px;padding:16px 18px;color:#fff;box-shadow:var(--shadow);animation:fadeUp .4s both}
+.sup-card .l{font-size:11.5px;opacity:.95;text-transform:uppercase;letter-spacing:.8px;font-weight:600}
+.sup-card .n{font-size:30px;font-weight:800;margin-top:4px;line-height:1}
+.act-day{margin:16px 0 10px;font-size:12.5px;font-weight:800;color:var(--rose-deep);text-transform:capitalize;letter-spacing:.4px;display:inline-block;background:var(--white);border:1px solid var(--line);border-radius:999px;padding:4px 14px}
+.act-item{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ac,#ccc);margin-bottom:10px;animation:actIn .45s both}
+.act-item:hover{box-shadow:var(--shadow);transform:translateY(-1px);transition:.15s}
+.act-ic{width:40px;height:40px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:19px;background:var(--ac,#ccc);flex-shrink:0;box-shadow:0 6px 14px -4px var(--ac,#ccc)}
+.act-main{flex:1;min-width:0}
+.act-title{font-weight:700;font-size:14.5px;color:var(--ink)}
+.act-detail{color:var(--charcoal);font-size:13px;margin-top:2px;word-break:break-word}
+.act-meta{font-size:11.5px;color:var(--muted);margin-top:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.act-user{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink)}
+.act-ava{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--rose-deep),var(--terra));color:#fff;font-size:10px;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
+.rolpill{font-size:10px;padding:1px 8px;border-radius:999px;background:#efe4fb;color:#7a4fb0;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+@keyframes actIn{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
 .hr{height:1px;background:var(--line);margin:18px 0;border:none}
 @media(max-width:560px){
   .field.col-2{grid-column:span 1}
@@ -337,6 +354,7 @@ tbody tr.wrow:hover > td{background:#fdf5f1}
       <button data-view="clientas"><span class="ic">💗</span><span class="lbl">Clientas</span></button>
       <button data-view="stats"><span class="ic">📊</span><span class="lbl">Estadísticas</span></button>
       <button data-view="registros"><span class="ic">📋</span><span class="lbl">Registros</span></button>
+      <button data-view="supervisar"><span class="ic">🛡️</span><span class="lbl">Supervisar</span></button>
       <button data-view="ajustes"><span class="ic">⚙️</span><span class="lbl">Ajustes</span></button>
     </nav>
   </header>
@@ -370,7 +388,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.29.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.30.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -479,6 +497,7 @@ function defaultData(){
     clients:[],  // clientas agregadas manualmente {id,name,tel,photo,notes,ts}
     gastos:[],   // {id,tipo:'fijo'|'variable',nombre,valor,fecha}
     cierres:{},  // cierres de día hechos: { 'YYYY-MM-DD': {ts, by} }
+    activity:[], // bitácora para Supervisar: {id, ts, user, cat, title, detail}
     settings:{
       businessName:"Leidy Madrid Studio",
       whatsappPhone:"573003110755",
@@ -504,10 +523,33 @@ function load(){
   if(!DB.gastos) DB.gastos=[];
   if(!DB.clients) DB.clients=[];
   if(!DB.cierres) DB.cierres={};
+  if(!DB.activity) DB.activity=[];
   (DB.services||[]).forEach(s=>{ if(s.duration==null) s.duration=DEFAULT_DURATIONS[s.name]||60; });
   save();
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){ toast("No se pudo guardar","err"); } }
+
+/* ===== Bitácora de actividad (sección Supervisar) ===== */
+const ACT_CATS = {
+  crear:    {icon:'➕', color:'#5FB98E', label:'Agregó'},
+  reservar: {icon:'📅', color:'#9B59B6', label:'Reservó'},
+  editar:   {icon:'✏️', color:'#2BA9C9', label:'Editó'},
+  renombrar:{icon:'🔤', color:'#E0B23B', label:'Renombró'},
+  eliminar: {icon:'🗑️', color:'#D45B4E', label:'Eliminó'},
+  cierre:   {icon:'🧾', color:'#2E8B57', label:'Cierre'},
+  usuario:  {icon:'👤', color:'#7C83D3', label:'Usuario'},
+  ajustes:  {icon:'⚙️', color:'#7D7D7D', label:'Ajustes'},
+  sesion:   {icon:'🔑', color:'#C2A06B', label:'Sesión'}
+};
+/* Registra un movimiento en la bitácora (quién, qué, cuándo). */
+function logAct(cat, title, detail){
+  try{
+    if(!DB.activity) DB.activity=[];
+    DB.activity.push({ id:uid(), ts:Date.now(), user:(CURRENT&&CURRENT.name)||'—', rol:(CURRENT&&CURRENT.rol)||'', cat:cat||'editar', title:title||'', detail:detail||'' });
+    if(DB.activity.length>3000) DB.activity=DB.activity.slice(-3000);
+    save();
+  }catch(e){}
+}
 
 /* ---------- helpers ---------- */
 const COP = n => "$ "+ (Math.round(n||0)).toLocaleString("es-CO");
@@ -627,12 +669,14 @@ function appointmentColor(ap){
 let CURRENT=null;  // usuario activo
 let VIEW="inicio";
 let keepServiceClient=null; // para "guardar y agregar otro" servicio a la misma clienta
-function isAdmin(){ return !!(CURRENT && CURRENT.rol==='admin'); }
+function isSuperAdmin(){ return !!(CURRENT && CURRENT.rol==='superadmin'); }
+function isAdmin(){ return !!(CURRENT && (CURRENT.rol==='admin' || CURRENT.rol==='superadmin')); }
 function applyRoleUI(){
-  const admin=isAdmin();
+  const admin=isAdmin(), sup=isSuperAdmin();
   document.querySelectorAll('#nav button[data-view="stats"]').forEach(b=>b.hidden=!admin);
   document.querySelectorAll('#nav button[data-view="registros"]').forEach(b=>b.hidden=!admin);
   document.querySelectorAll('#nav button[data-view="ajustes"]').forEach(b=>b.hidden=!admin);
+  document.querySelectorAll('#nav button[data-view="supervisar"]').forEach(b=>b.hidden=!sup);
 }
 
 /* ============================ LOGIN ============================ */
@@ -645,7 +689,7 @@ function renderLogin(){
     <button class="user-pick" data-id="${u.id}">
       <div class="avatar">${avatarHTML(u)}</div>
       <div class="name">${esc(u.name)}</div>
-      <div class="rol">${u.rol==='admin'?'Admin':'Staff'}</div>
+      <div class="rol">${u.rol==='superadmin'?'Super Admin':(u.rol==='admin'?'Admin':'Staff')}</div>
     </button>`).join("");
   box.querySelectorAll('.user-pick').forEach(b=>b.onclick=()=>{
     box.querySelectorAll('.user-pick').forEach(x=>x.classList.remove('active'));
@@ -670,13 +714,14 @@ function enterApp(){
   document.getElementById('login').style.display="none";
   document.getElementById('app').style.display="flex";
   updateUserbar(); applyRoleUI(); setView('inicio');
+  logAct('sesion','Inició sesión', CURRENT.rol==='superadmin'?'Super Admin':(CURRENT.rol==='admin'?'Administradora':'Staff'));
   setTimeout(()=>checkUpdate(true), 1500); // chequeo silencioso de actualización
   setTimeout(()=>{ autoBackup(false); if(syncConfigured()) syncPending(false); }, 2000);
 }
 function updateUserbar(){
   document.getElementById('ubAvatar').innerHTML = avatarHTML(CURRENT);
   document.getElementById('ubName').textContent = CURRENT.name;
-  document.getElementById('ubRole').textContent = CURRENT.rol==='admin'?'Administradora':'Operando ahora';
+  document.getElementById('ubRole').textContent = CURRENT.rol==='superadmin'?'Super Admin · Supervisión':(CURRENT.rol==='admin'?'Administradora':'Operando ahora');
 }
 document.getElementById('btnSwitch').onclick=()=>{
   CURRENT=null; loginPick=null;
@@ -693,6 +738,7 @@ document.getElementById('nav').addEventListener('click',e=>{
 });
 function setView(v){
   if((v==='stats'||v==='registros'||v==='ajustes') && !isAdmin()){ toast("Solo la administradora puede ver esta sección","err"); v='inicio'; }
+  if(v==='supervisar' && !isSuperAdmin()){ toast("Solo el Super Admin puede supervisar","err"); v='inicio'; }
   VIEW=v;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
   const m=document.getElementById('main'); m.scrollTop=0;
@@ -701,6 +747,7 @@ function setView(v){
   else if(v==='clientas') renderClientas(m);
   else if(v==='stats') renderStats(m);
   else if(v==='registros') renderRegistros(m);
+  else if(v==='supervisar') renderSupervisar(m);
   else if(v==='ajustes') renderAjustes(m);
 }
 
@@ -906,7 +953,7 @@ function renderTodayCitas(){
     if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
     const a=DB.appointments.find(x=>x.id===b.dataset.dc);
     confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
-      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.dc); save(); refreshKpis(); toast("Cita eliminada"); });
+      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.dc); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:''); refreshKpis(); toast("Cita eliminada"); });
   });
 }
 function renderRemind(list){
@@ -1041,6 +1088,7 @@ function mountServiceForm(host, onSaved){
     if(loadedCitaId){ const c=DB.appointments.find(a=>a.id===loadedCitaId); if(c) c.atendida=true; }
     upsertClient(cliente, celular);
     save();
+    logAct('crear', servicios.length>1?`Registró ${servicios.length} servicios`:'Registró servicio', `${cliente} · ${servicios.map(x=>x.servicio).join(', ')} · ${COP(servicios.reduce((a,x)=>a+(x.valor||0),0))}`);
     nuevos.forEach(r=>pushService(r));
     toast(servicios.length>1?`${servicios.length} servicios guardados ✓`:"Servicio guardado ✓","ok");
     if(onSaved) onSaved(); else { renderTodayTable(); refreshKpis(); }
@@ -1118,7 +1166,7 @@ function renderTodayTable(){
     if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
     const r=DB.serviceLog.find(x=>x.id===b.dataset.del);
     confirmDelete(`¿Eliminar el servicio de <strong>${esc(r?r.cliente:'')}</strong> (${esc(r?r.servicio:'')})?`,()=>{
-      DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.del); save(); renderTodayTable(); refreshKpis(); toast("Servicio eliminado"); });
+      DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.del); save(); logAct('eliminar','Eliminó servicio',r?`${r.cliente} · ${r.servicio||'—'} · ${COP(r.valor)}`:''); renderTodayTable(); refreshKpis(); toast("Servicio eliminado"); });
   });
 }
 
@@ -1194,7 +1242,9 @@ function openReservar(preFecha){
       const ap={ id:uid(), nombre, telefono:q('#r_tel').value.trim(), fecha:q('#r_fecha').value,
         hora:hora.value, horaFin:horaFin.value, servicio:svc.value, trabajadora:worker.value, valor:+valor.value||priceOf(svc.value),
         abono, abonoValor:abono?(+abVal.value||0):0, abonoTipo:abono?q('#r_abonoTipo').value:'', abonoFecha:abono?(q('#r_abonoFecha').value||todayISO()):'', nota:q('#r_nota').value.trim(), estado:"agendada", createdBy:CURRENT.name, ts:Date.now(), synced:false };
-      DB.appointments.push(ap); upsertClient(nombre, q('#r_tel').value.trim()); save(); closeModal(); toast("Cita agendada ✓","ok");
+      DB.appointments.push(ap); upsertClient(nombre, q('#r_tel').value.trim()); save();
+      logAct('reservar','Reservó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha} ${ap.hora}${ap.abono?(' · abonó '+COP(ap.abonoValor)):''}`);
+      closeModal(); toast("Cita agendada ✓","ok");
       pushAppointment(ap);
       if(VIEW==='agenda') renderAgenda(document.getElementById('main'));
       if(VIEW==='inicio') refreshKpis();
@@ -1312,10 +1362,10 @@ function openEditAppointment(id){
       ap.nombre=nombre; ap.telefono=q('#e_tel').value.trim(); ap.fecha=q('#e_fecha').value||ap.fecha;
       ap.hora=hora.value||ap.hora; ap.horaFin=horaFin.value||ap.horaFin; ap.trabajadora=worker.value; ap.servicio=svc.value||ap.servicio;
       ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; ap.abonoTipo=abono?q('#e_abonoTipo').value:''; ap.abonoFecha=abono?(q('#e_abonoFecha').value||ap.fecha):''; ap.nota=q('#e_nota').value.trim(); if(ap.calColor) delete ap.calColor;
-      save(); closeModal(); toast("Cita actualizada ✓","ok");
+      save(); logAct('editar','Editó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha} ${ap.hora}`); closeModal(); toast("Cita actualizada ✓","ok");
       if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
     };
-    const del=q('#e_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar la cita de <strong>${esc(ap.nombre||'')}</strong>?`,()=>{ DB.appointments=DB.appointments.filter(x=>x.id!==ap.id); save(); toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
+    const del=q('#e_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar la cita de <strong>${esc(ap.nombre||'')}</strong>?`,()=>{ DB.appointments=DB.appointments.filter(x=>x.id!==ap.id); save(); logAct('eliminar','Eliminó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha}`); toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
   },"wide");
 }
 function renderUpcoming(){
@@ -1340,7 +1390,7 @@ function renderUpcoming(){
     if(!isAdmin()){ toast("Solo la administradora puede eliminar citas","err"); return; }
     const a=DB.appointments.find(x=>x.id===b.dataset.delap);
     confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
-      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); renderAgenda(document.getElementById('main')); toast("Cita eliminada"); });
+      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:''); renderAgenda(document.getElementById('main')); toast("Cita eliminada"); });
   });
   host.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>{
     const a=DB.appointments.find(x=>x.id===b.dataset.wa); const tel=(a.telefono||"").replace(/\D/g,"");
@@ -1372,7 +1422,7 @@ function openDay(iso){
       if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
       const a=DB.appointments.find(x=>x.id===b.dataset.delday);
       confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
-        DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delday); save();
+        DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delday); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:'');
         toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
     });
   },"wide");
@@ -1438,7 +1488,7 @@ function openCierre(dateISO){
     q('#cierre_done').onclick=()=>{
       if(!DB.cierres) DB.cierres={};
       DB.cierres[date]={ts:Date.now(), by:CURRENT.name};
-      save(); autoBackup(false); if(syncConfigured()) syncPending(false);
+      save(); logAct('cierre','Marcó cierre de día',`${new Date(date+'T00:00').toLocaleDateString('es-CO',{day:'numeric',month:'long'})} · recibido ${COP(ingresos)}`); autoBackup(false); if(syncConfigured()) syncPending(false);
       toast("Cierre del día marcado ✓","ok"); closeModal();
       if(VIEW==='registros') renderRegistros(document.getElementById('main'));
     };
@@ -1675,7 +1725,7 @@ function renderRegistros(m){
     host.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openEditRecord(b.dataset.edit));
     host.querySelectorAll('[data-delr]').forEach(b=>b.onclick=()=>{
       openModal("Eliminar registro","⚠️","<p>¿Eliminar esta entrada? No se puede deshacer.</p>",[{label:"Sí, eliminar",cls:"btn-danger",id:"dr_ok"},{label:"Cancelar",cls:"btn-ghost",id:"dr_x"}],()=>{
-        q('#dr_x').onclick=closeModal; q('#dr_ok').onclick=()=>{ DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.delr); save(); closeModal(); toast("Registro eliminado"); drawReg(); };
+        q('#dr_x').onclick=closeModal; q('#dr_ok').onclick=()=>{ const rr=DB.serviceLog.find(x=>x.id===b.dataset.delr); DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.delr); save(); logAct('eliminar','Eliminó registro',rr?`${rr.cliente} · ${rr.servicio||'—'} · ${rr.date||''}`:''); closeModal(); toast("Registro eliminado"); drawReg(); };
       });
     });
   }
@@ -1710,10 +1760,92 @@ function openEditRecord(id){
       r.abonoTipo = r.abono>0 ? q('#e_abonoTipo').value : '';
       r.abonoFecha = r.abono>0 ? (q('#e_abonoFecha').value||r.date) : '';
       r.nota=q('#e_nota').value.trim(); r.aCobrar=Math.max(0,r.valor-r.abono); r.edited=true;
-      save(); closeModal(); toast("Registro actualizado ✓","ok");
+      save(); logAct('editar','Editó registro',`${r.cliente} · ${r.servicio||'—'} · ${r.date||''}`); closeModal(); toast("Registro actualizado ✓","ok");
       if(VIEW==='registros') renderRegistros(document.getElementById('main'));
     };
   },"wide");
+}
+
+/* ============================ SUPERVISAR (bitácora) ============================ */
+let supUser='__all', supCat='__all', supSearch='';
+function dayLabel(iso){ const d=new Date(iso+'T00:00'); if(iso===todayISO()) return 'Hoy'; if(iso===localISO(new Date(Date.now()-86400000))) return 'Ayer'; return d.toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'}); }
+function renderSupervisar(m){
+  const acts=(DB.activity||[]).slice().sort((a,b)=>b.ts-a.ts);
+  const today=todayISO();
+  const totalHoy=acts.filter(a=>localISO(new Date(a.ts))===today).length;
+  const elim=acts.filter(a=>a.cat==='eliminar').length;
+  const byUser={}; acts.forEach(a=>{ byUser[a.user]=(byUser[a.user]||0)+1; });
+  const userNames=Object.keys(byUser);
+  const cats=Object.keys(ACT_CATS);
+  const statCards=`<div class="sup-cards">
+    <div class="sup-card" style="background:linear-gradient(135deg,#9B59B6,#7C83D3)"><div class="l">Movimientos</div><div class="n">${acts.length}</div></div>
+    <div class="sup-card" style="background:linear-gradient(135deg,#2BA9C9,#5FB98E)"><div class="l">Hoy</div><div class="n">${totalHoy}</div></div>
+    <div class="sup-card" style="background:linear-gradient(135deg,#D45B4E,#E0796F)"><div class="l">Eliminaciones</div><div class="n">${elim}</div></div>
+    <div class="sup-card" style="background:linear-gradient(135deg,#E0B23B,#C2A06B)"><div class="l">Usuarias activas</div><div class="n">${userNames.length}</div></div>
+  </div>`;
+  const userChips=`<button class="chip ${supUser==='__all'?'on':''}" data-su="__all">Todas</button>`+userNames.map(u=>`<button class="chip ${supUser===u?'on':''}" data-su="${esc(u)}">${esc(u)} <span style="opacity:.55">${byUser[u]}</span></button>`).join('');
+  const catChips=`<button class="chip ${supCat==='__all'?'on':''}" data-sc="__all">Todo</button>`+cats.map(c=>`<button class="chip ${supCat===c?'on':''}" data-sc="${c}" style="${supCat===c?('background:'+ACT_CATS[c].color+';color:#fff;border-color:'+ACT_CATS[c].color):''}">${ACT_CATS[c].icon} ${ACT_CATS[c].label}</button>`).join('');
+  m.innerHTML=`<div class="view">
+    <div class="eyebrow">🛡️ Super Admin</div>
+    <h1 class="page-title">Supervisar actividad</h1>
+    <p class="page-sub">Cada movimiento de cada usuaria: reservas, servicios, ediciones, cambios de nombre, eliminaciones y más.</p>
+    ${statCards}
+    <div class="card pad" style="margin-bottom:16px">
+      <div class="field" style="margin-bottom:12px"><input id="sup_search" value="${esc(supSearch)}" placeholder="🔎 Buscar por usuaria, cliente, servicio…"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${userChips}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${catChips}</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center">
+        <span class="page-sub" style="margin:0" id="sup_count"></span>
+        <button class="btn btn-ghost btn-sm" id="sup_csv">⬇️ Exportar CSV</button>
+        <button class="btn btn-ghost btn-sm" id="sup_clear" style="color:#c15b5b">🗑️ Vaciar bitácora</button>
+      </div>
+    </div>
+    <div class="act-feed" id="sup_feed"></div>
+  </div>`;
+  const s=document.getElementById('sup_search'); s.oninput=()=>{ supSearch=s.value; drawFeed(); };
+  m.querySelectorAll('[data-su]').forEach(b=>b.onclick=()=>{ supUser=b.dataset.su; renderSupervisar(m); });
+  m.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{ supCat=b.dataset.sc; renderSupervisar(m); });
+  document.getElementById('sup_csv').onclick=()=>exportActivityCSV();
+  document.getElementById('sup_clear').onclick=()=>confirmDelete('¿Vaciar TODA la bitácora de actividad? No se puede deshacer.',()=>{ DB.activity=[]; save(); renderSupervisar(m); toast('Bitácora vaciada'); });
+  drawFeed();
+  function drawFeed(){
+    let list=acts.slice();
+    if(supUser!=='__all') list=list.filter(a=>a.user===supUser);
+    if(supCat!=='__all') list=list.filter(a=>a.cat===supCat);
+    if(supSearch){ const f=supSearch.toLowerCase(); list=list.filter(a=>((a.title||'')+' '+(a.detail||'')+' '+(a.user||'')).toLowerCase().includes(f)); }
+    const LIM=400; const shown=list.slice(0,LIM);
+    const cnt=document.getElementById('sup_count'); if(cnt) cnt.textContent=list.length+' movimiento(s)'+(list.length>LIM?` · mostrando ${LIM}`:'');
+    const host=document.getElementById('sup_feed'); if(!host) return;
+    if(!shown.length){ host.innerHTML=`<div class="empty"><span class="big">🛡️</span>No hay movimientos que coincidan.</div>`; return; }
+    let html=''; let lastDay='';
+    shown.forEach((a,idx)=>{
+      const day=localISO(new Date(a.ts));
+      if(day!==lastDay){ lastDay=day; html+=`<div class="act-day">${dayLabel(day)}</div>`; }
+      const meta=ACT_CATS[a.cat]||ACT_CATS.editar;
+      const rolTxt=a.rol==='superadmin'?'Super Admin':(a.rol==='admin'?'Admin':(a.rol==='staff'?'Staff':''));
+      html+=`<div class="act-item" style="--ac:${meta.color};animation-delay:${Math.min(idx*22,440)}ms">
+        <div class="act-ic">${meta.icon}</div>
+        <div class="act-main">
+          <div class="act-title">${esc(a.title)}</div>
+          ${a.detail?`<div class="act-detail">${esc(a.detail)}</div>`:''}
+          <div class="act-meta"><span class="act-user"><span class="act-ava">${initials(a.user)}</span>${esc(a.user)}</span>${rolTxt?` <span class="rolpill">${rolTxt}</span>`:''} · <span>${new Date(a.ts).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'})}</span></div>
+        </div>
+      </div>`;
+    });
+    host.innerHTML=html;
+  }
+}
+function exportActivityCSV(){
+  const rows=[['Fecha','Hora','Usuaria','Rol','Acción','Detalle']];
+  (DB.activity||[]).slice().sort((a,b)=>b.ts-a.ts).forEach(a=>{
+    const d=new Date(a.ts);
+    rows.push([localISO(d), d.toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'}), a.user||'', a.rol||'', (a.title||''), (a.detail||'')]);
+  });
+  const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob); const a=document.createElement('a');
+  a.href=url; a.download='bitacora-'+todayISO()+'.csv'; a.click(); URL.revokeObjectURL(url);
+  toast('Bitácora exportada ✓','ok');
 }
 
 /* ============================ AJUSTES ============================ */
@@ -1815,20 +1947,20 @@ function settingsUsuarios(p){
       <input class="w-small" type="password" value="${esc(u.pin)}" data-upin="${u.id}" placeholder="sin clave">
       <button class="btn btn-ghost btn-sm" data-ueye="${u.id}" title="Ver / ocultar contraseña">👁</button>
       <button class="btn btn-ghost btn-sm" data-uclr="${u.id}" title="Quitar contraseña">Quitar</button>
-      <select data-urol="${u.id}"><option value="staff" ${u.rol==='staff'?'selected':''}>Staff</option><option value="admin" ${u.rol==='admin'?'selected':''}>Admin</option></select>
+      <select data-urol="${u.id}"><option value="staff" ${u.rol==='staff'?'selected':''}>Staff</option><option value="admin" ${u.rol==='admin'?'selected':''}>Admin</option><option value="superadmin" ${u.rol==='superadmin'?'selected':''}>Super Admin</option></select>
       <button class="btn btn-danger btn-sm" data-udel="${u.id}">Eliminar</button>
     </div>`).join("");
     list.querySelectorAll('[data-uname]').forEach(i=>i.onchange=()=>{ user(i.dataset.uname).name=i.value; save(); });
     list.querySelectorAll('[data-upin]').forEach(i=>i.onchange=()=>{ user(i.dataset.upin).pin=i.value.trim(); save(); toast(i.value.trim()?"Contraseña actualizada":"Usuario sin contraseña","ok"); });
     list.querySelectorAll('[data-ueye]').forEach(b=>b.onclick=()=>{ const inp=list.querySelector(`[data-upin="${b.dataset.ueye}"]`); const show=inp.type==='password'; inp.type=show?'text':'password'; b.textContent=show?'🙈':'👁'; });
     list.querySelectorAll('[data-uclr]').forEach(b=>b.onclick=()=>{ user(b.dataset.uclr).pin=""; save(); draw(); toast("Contraseña quitada — ese usuario entra sin clave","ok"); });
-    list.querySelectorAll('[data-urol]').forEach(i=>i.onchange=()=>{ user(i.dataset.urol).rol=i.value; save(); });
-    list.querySelectorAll('[data-udel]').forEach(b=>b.onclick=()=>{ if(DB.users.length<=1){toast("Debe quedar al menos un usuario","err");return;} const u=user(b.dataset.udel); confirmDelete(`¿Eliminar al usuario <strong>${esc(u?u.name:'')}</strong>?`,()=>{ DB.users=DB.users.filter(x=>x.id!==b.dataset.udel); save(); draw(); }); });
+    list.querySelectorAll('[data-urol]').forEach(i=>i.onchange=()=>{ const u=user(i.dataset.urol); const prev=u.rol; u.rol=i.value; save(); logAct('usuario','Cambió rol de usuario',`${u.name}: ${prev} → ${i.value}`); });
+    list.querySelectorAll('[data-udel]').forEach(b=>b.onclick=()=>{ if(DB.users.length<=1){toast("Debe quedar al menos un usuario","err");return;} const u=user(b.dataset.udel); confirmDelete(`¿Eliminar al usuario <strong>${esc(u?u.name:'')}</strong>?`,()=>{ DB.users=DB.users.filter(x=>x.id!==b.dataset.udel); save(); logAct('usuario','Eliminó usuario',u?u.name:''); draw(); }); });
     list.querySelectorAll('[data-photo]').forEach(a=>a.onclick=()=>pickPhoto(a.dataset.photo,draw));
   }
   function user(id){ return DB.users.find(x=>x.id===id); }
   draw();
-  p.querySelector('#addUser').onclick=()=>{ DB.users.push({id:uid(),name:"Nueva usuaria",rol:"staff",pin:"0000",photo:null}); save(); draw(); };
+  p.querySelector('#addUser').onclick=()=>{ DB.users.push({id:uid(),name:"Nueva usuaria",rol:"staff",pin:"0000",photo:null}); save(); logAct('usuario','Agregó usuario','Nueva usuaria (Staff)'); draw(); };
 }
 function pickPhoto(id,cb){
   const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
@@ -2172,14 +2304,19 @@ function openClientForm(editId){
         });
         DB.serviceLog.forEach(r=>{ if(!isImported(r) && (r.cliente||'').trim().toLowerCase()===o){ if(nameChanged) r.cliente=name; if(telChanged) r.celular=tel; } });
       }
-      save(); closeModal();
+      save();
+      if(!existing) logAct('crear','Agregó clienta',`${name}${tel?(' · '+tel):''}`);
+      else if(nameChanged) logAct('renombrar','Renombró clienta',`${oldName} → ${name}`);
+      else if(telChanged) logAct('editar','Editó clienta',`${name} · tel ${oldTel||'—'} → ${tel||'—'}`);
+      else logAct('editar','Editó clienta',name);
+      closeModal();
       if(syncEnabled() && calUpdates.length) calUpdates.forEach(u=>pushAppointmentUpdate(u.a, u.oldNombre));
       const extra = calUpdates.length ? ` · ${calUpdates.length} cita(s) próxima(s) actualizada(s)` : '';
       toast("Clienta guardada ✓"+extra,"ok");
       if(VIEW==='clientas') renderClientas(document.getElementById('main'));
       if(VIEW==='inicio') refreshKpis();
     };
-    const del=q('#cf_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar a la clienta <strong>${esc(existing.name||'')}</strong>?`,()=>{ DB.clients=DB.clients.filter(c=>c.id!==existing.id); save(); closeModal(); toast("Clienta eliminada"); if(VIEW==='clientas') renderClientas(document.getElementById('main')); });
+    const del=q('#cf_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar a la clienta <strong>${esc(existing.name||'')}</strong>?`,()=>{ DB.clients=DB.clients.filter(c=>c.id!==existing.id); save(); logAct('eliminar','Eliminó clienta',existing.name||''); closeModal(); toast("Clienta eliminada"); if(VIEW==='clientas') renderClientas(document.getElementById('main')); });
   });
 }
 
