@@ -403,7 +403,7 @@ tbody tr.wrow:hover > td{background:#fdf5f1}
         <button id="waHide" title="Ocultar">✕</button>
       </div>
     </div>
-    <div class="wadock-hint">El mensaje se abre en WhatsApp Web listo para enviar. Solo das <strong>Send</strong>.</div>
+    <div class="wadock-hint">Se abre en <strong>una sola ventana</strong> de WhatsApp Web (se actualiza con cada clic). El mensaje queda listo: solo das <strong>Send</strong>.</div>
     <div id="waDockBody" class="wadock-body"></div>
   </aside>
 </div>
@@ -422,7 +422,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.35.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.35.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1008,12 +1008,15 @@ function sendReminder(a){
   waGo(a.nombre, a.telefono, msg);
 }
 /* ===== Columna lateral de WhatsApp (dock) ===== */
-let WA_QUEUE=[];
+let WA_QUEUE=[], WA_WIN=null;
+/* Abre WhatsApp Web SIEMPRE en la misma ventana (nombre fijo): cada clic la reutiliza
+   y la actualiza al nuevo chat, en vez de abrir una pestaña nueva cada vez. */
 function waOpenChat(phone, msg){
   phone=(phone||'').replace(/\D/g,'');
   const url = phone ? `https://web.whatsapp.com/send?phone=57${phone}&text=${encodeURIComponent(msg||'')}`
                     : `https://web.whatsapp.com/send?text=${encodeURIComponent(msg||'')}`;
-  window.open(url,'_blank');
+  WA_WIN=window.open(url,'lmWhatsApp');  // nombre fijo: reutiliza la misma ventana
+  try{ if(WA_WIN) WA_WIN.focus(); }catch(e){}
 }
 /* Prepara el mensaje en la columna y abre WhatsApp Web listo para enviar. */
 function waGo(nombre, tel, msg){

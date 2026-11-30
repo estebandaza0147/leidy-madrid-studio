@@ -1,5 +1,5 @@
 {
-  "version": "1.35.0",
+  "version": "1.35.1",
   "date": "2026-11-30",
-  "notes": "El dinero del dashboard y del cierre ya NO cuenta los abonos de reservas: solo se refleja cuando se registra el servicio (el abono entra con su fecha). Las reservas pendientes se muestran aparte, sin sumar."
+  "notes": "WhatsApp Web ahora se abre siempre en la MISMA ventana (se actualiza con cada clic) en vez de abrir una pestaña nueva cada vez."
 }
