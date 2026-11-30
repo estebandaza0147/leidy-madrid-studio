@@ -1,5 +1,5 @@
 {
-  "version": "1.27.0",
+  "version": "1.27.1",
   "date": "2026-11-29",
-  "notes": "Cada fila (citas, servicios, registros) se pinta con el color de la trabajadora. Al registrar un servicio se puede poner hora inicio y fin, y se ven en Registros."
+  "notes": "El tinte de fondo de las filas con color de trabajadora ahora es más oscuro."
 }
