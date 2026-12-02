@@ -445,7 +445,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.44.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.45.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -596,7 +596,21 @@ function load(){
   (DB.services||[]).forEach(s=>{ if(s.duration==null) s.duration=DEFAULT_DURATIONS[s.name]||60; });
   save();
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){ toast("No se pudo guardar","err"); } }
+function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){ toast("No se pudo guardar","err"); } }
+/* Cada cambio guarda en el equipo y, un momento después, actualiza el respaldo local
+   y la hoja en la nube automáticamente (sin tener que tocar "Sincronizar datos"). */
+let APP_READY=false, _mirrorTimer=null, _mirroring=false;
+function save(){ saveLocal(); scheduleCloudMirror(); }
+function scheduleCloudMirror(){
+  if(!APP_READY || _mirroring) return;
+  clearTimeout(_mirrorTimer);
+  _mirrorTimer=setTimeout(()=>{
+    _mirroring=true;
+    try{ autoBackup(false); }catch(e){}                                  // respaldo local (JSON + Excel)
+    try{ if(syncConfigured() && navigator.onLine) rebuildCloud(); }catch(e){} // hoja en la nube
+    _mirroring=false;
+  }, 3500);
+}
 
 /* ===== Bitácora de actividad (sección Supervisar) ===== */
 const ACT_CATS = {
@@ -782,7 +796,7 @@ document.getElementById('pinInput').addEventListener('keydown',e=>{ if(e.key==='
 function enterApp(){
   document.getElementById('login').style.display="none";
   document.getElementById('app').style.display="flex";
-  updateUserbar(); applyRoleUI(); setView('inicio'); setupWaDock();
+  updateUserbar(); applyRoleUI(); setView('inicio'); setupWaDock(); APP_READY=true;
   logAct('sesion','Inició sesión', CURRENT.rol==='superadmin'?'Super Admin':(CURRENT.rol==='admin'?'Administradora':'Staff'));
   setTimeout(()=>checkUpdate(true), 1500); // chequeo silencioso de actualización
   setTimeout(()=>{ autoBackup(false); if(syncConfigured()) syncPending(false); }, 2000);
@@ -1742,8 +1756,6 @@ function openGasto(preFecha){
       const g={ id:uid(), nombre:concepto, valor, metodo:q('#gs_metodo').value, tipo:q('#gs_tipo').value, fecha:q('#gs_fecha').value||todayISO(), nota:q('#gs_nota').value.trim(), ts:Date.now() };
       DB.gastos.push(g); save();
       logAct('crear','Registró gasto',`${concepto} · ${COP(valor)} · ${g.metodo}`);
-      if(syncConfigured()&&navigator.onLine) rebuildCloud();  // sincroniza la nube
-      autoBackup(false);                                      // respaldo local
       closeModal(); toast("Gasto guardado ✓","ok");
       if(VIEW==='inicio') refreshKpis();
     };
@@ -1773,7 +1785,6 @@ function openGastosDia(iso){
         const g=DB.gastos.find(x=>x.id===b.dataset.delg);
         confirmDelete(`¿Eliminar el gasto <strong>${esc(g?g.nombre:'')}</strong> (${COP(g?g.valor:0)})?`,()=>{
           DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.delg); save(); logAct('eliminar','Eliminó gasto',g?`${g.nombre} · ${COP(g.valor)}`:'');
-          if(syncConfigured()&&navigator.onLine) rebuildCloud(); autoBackup(false);
           toast("Gasto eliminado"); if(VIEW==='inicio') refreshKpis(); draw();
         });
       });
@@ -2404,30 +2415,40 @@ function settingsTrabajadoras(p){
   p.querySelector('#addW').onclick=()=>{ DB.workers.push({name:"NUEVA",participation:0.5,color:"flamingo"}); save(); draw(); };
 }
 function settingsGastos(p){
-  p.innerHTML=`<div class="row-between"><h2 style="font-size:19px">Gastos fijos y variables</h2></div>
-  <p class="page-sub">Registra gastos para que el cierre y las estadísticas muestren tu utilidad real.</p>
-  <div class="form-grid" style="margin-bottom:14px">
-    <div class="field"><label class="lab">Tipo</label><select id="g_tipo"><option value="fijo">Fijo</option><option value="variable">Variable</option></select></div>
-    <div class="field"><label class="lab">Nombre</label><input id="g_nombre" placeholder="Ej: Arriendo"></div>
-    <div class="field"><label class="lab">Valor</label><input id="g_valor" type="number" placeholder="0"></div>
-    <div class="field"><label class="lab">Fecha</label><input id="g_fecha" type="date" value="${todayISO()}"></div>
-  </div>
-  <button class="btn btn-rose btn-sm" id="addG" style="margin-bottom:16px">＋ Agregar gasto</button>
-  <div id="gList"></div>`;
-  const list=p.querySelector('#gList');
+  const gById=id=>DB.gastos.find(x=>x.id===id);
+  function section(tipo, titulo){
+    const items=DB.gastos.filter(g=>(g.tipo||'variable')===tipo).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
+    const tot=items.reduce((a,g)=>a+(+g.valor||0),0);
+    return `<div class="row-between" style="margin-top:6px;flex-wrap:wrap;gap:8px">
+        <h2 style="font-size:18px">${titulo} <span class="pill-count">${items.length}</span></h2>
+        <div style="display:flex;gap:8px;align-items:center"><span class="page-sub" style="margin:0">Total: <strong>${COP(tot)}</strong></span><button class="btn btn-rose btn-sm" data-addg="${tipo}">＋ Agregar</button></div>
+      </div>
+      <div class="table-wrap" style="margin-top:8px"><table>
+        <thead><tr><th>Concepto</th><th class="num">Valor</th><th>Método</th><th>Fecha</th><th>Nota</th><th></th></tr></thead>
+        <tbody>${items.length?items.map(g=>`<tr>
+          <td><input class="grow" value="${esc(g.nombre||'')}" data-gn="${g.id}" placeholder="Concepto"></td>
+          <td class="num"><input class="w-small" type="number" value="${g.valor||0}" data-gv="${g.id}"></td>
+          <td><select data-gm="${g.id}">${DB.paymentTypes.map(t=>`<option ${t===(g.metodo||'')?'selected':''}>${esc(t)}</option>`).join('')}</select></td>
+          <td><input type="date" value="${g.fecha||''}" data-gf="${g.id}"></td>
+          <td><input class="grow" value="${esc(g.nota||'')}" data-gnt="${g.id}" placeholder="—"></td>
+          <td class="num"><button class="btn btn-danger btn-sm" data-gd="${g.id}">✕</button></td>
+        </tr>`).join(''):`<tr><td colspan="6" style="color:var(--muted);padding:14px">Sin ${titulo.toLowerCase()}.</td></tr>`}</tbody></table></div>`;
+  }
   function draw(){
-    const gs=DB.gastos.slice().reverse();
-    list.innerHTML = gs.length?`<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Nombre</th><th class="num">Valor</th><th>Fecha</th><th></th></tr></thead><tbody>${
-      gs.map(g=>`<tr><td><span class="tag" style="background:${g.tipo==='fijo'?'#f3e9d5':'#eadcef'};color:${g.tipo==='fijo'?'#916a1e':'#7a3e92'}">${g.tipo}</span></td><td>${esc(g.nombre)}</td><td class="num">${COP(g.valor)}</td><td>${g.fecha}</td><td class="num"><button class="btn btn-danger btn-sm" data-gd="${g.id}">✕</button></td></tr>`).join("")
-    }</tbody></table></div>`:`<div class="empty"><span class="big">💸</span>Sin gastos registrados.</div>`;
-    list.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>confirmDelete("¿Eliminar este gasto?",()=>{ DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.gd); save(); draw(); }));
+    p.innerHTML=`<h2 style="font-size:19px">🧾 Gastos</h2>
+      <p class="page-sub">Edita el concepto, valor, método, fecha o nota. Cada cambio se guarda y <strong>se sincroniza solo</strong> con la nube y el respaldo.</p>
+      ${section('fijo','📌 Gastos fijos')}
+      <div class="hr"></div>
+      ${section('variable','🔄 Gastos variables')}`;
+    p.querySelectorAll('[data-addg]').forEach(b=>b.onclick=()=>{ DB.gastos.push({id:uid(),tipo:b.dataset.addg,nombre:'Nuevo gasto',valor:0,metodo:DB.paymentTypes[0],fecha:todayISO(),nota:'',ts:Date.now()}); save(); logAct('crear','Agregó gasto '+b.dataset.addg,''); draw(); });
+    p.querySelectorAll('[data-gn]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gn); if(g){ g.nombre=i.value; save(); } });
+    p.querySelectorAll('[data-gv]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gv); if(g){ g.valor=+i.value||0; save(); logAct('editar','Editó gasto',`${g.nombre}: ${COP(g.valor)}`); draw(); } });
+    p.querySelectorAll('[data-gm]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gm); if(g){ g.metodo=i.value; save(); } });
+    p.querySelectorAll('[data-gf]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gf); if(g){ g.fecha=i.value; save(); } });
+    p.querySelectorAll('[data-gnt]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gnt); if(g){ g.nota=i.value; save(); } });
+    p.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>{ const g=gById(b.dataset.gd); confirmDelete(`¿Eliminar el gasto <strong>${esc(g?g.nombre:'')}</strong>?`,()=>{ DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.gd); save(); logAct('eliminar','Eliminó gasto',g?g.nombre:''); draw(); }); });
   }
   draw();
-  p.querySelector('#addG').onclick=()=>{
-    const nombre=p.querySelector('#g_nombre').value.trim(); if(!nombre){toast("Escribe el nombre del gasto","err");return;}
-    DB.gastos.push({id:uid(),tipo:p.querySelector('#g_tipo').value,nombre,valor:+p.querySelector('#g_valor').value||0,fecha:p.querySelector('#g_fecha').value});
-    save(); p.querySelector('#g_nombre').value="";p.querySelector('#g_valor').value=""; draw(); toast("Gasto agregado","ok");
-  };
 }
 function settingsWhatsapp(p){
   const t=DB.settings.waTemplates;
@@ -2860,7 +2881,7 @@ function rebuildCloud(){
              aCobrar:(r.aCobrar!=null?r.aCobrar:Math.max(0,(+r.valor||0)-(+r.abono||0))),
              quienRealiza:r.quienRealiza||'', valorCorresp:Math.round((+r.valor||0)*part) }; });
   const gastos=DB.gastos.map(g=>({ fecha:g.fecha||'', nombre:g.nombre||'', valor:+g.valor||0, metodo:g.metodo||'', tipo:g.tipo||'', nota:g.nota||'' }));
-  return gasPost({action:'rebuild', records, gastos}).then(()=>{ DB.serviceLog.forEach(r=>r.synced=true); save(); updateSyncBadge(); return true; }).catch(()=>false);
+  return gasPost({action:'rebuild', records, gastos}).then(()=>{ DB.serviceLog.forEach(r=>r.synced=true); saveLocal(); updateSyncBadge(); return true; }).catch(()=>false);
 }
 /* Botón "Sincronizar datos": sube/ordena todo a la nube y hace los respaldos locales. */
 async function syncAll(manual){

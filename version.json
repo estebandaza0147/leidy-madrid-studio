@@ -1,5 +1,5 @@
 {
-  "version": "1.44.0",
-  "date": "2026-12-01",
-  "notes": "Botón Gastos en el dashboard (concepto, valor, método efectivo/transferencia, notas). KPI 'Gastos de hoy', se descuentan en el cierre y se sincronizan a la nube (hoja GASTOS) y respaldos. Requiere redesplegar Code.gs."
+  "version": "1.45.0",
+  "date": "2026-12-02",
+  "notes": "Ajustes → Gastos rediseñado (fijos y variables, editar concepto/valor/método/fecha/nota y agregar). Auto-sincronización: cada cambio local actualiza solo el respaldo y la hoja en la nube, sin tocar el botón."
 }
