@@ -445,7 +445,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.40.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.41.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -853,8 +853,8 @@ function abonoCitaBadge(a){
    reserva/cita; aparece cuando se registra el servicio.
    - Del servicio hecho en D se cuenta el RESTO (valor - abono) por su tipo.
    - El ABONO se cuenta en la fecha en que se abonó (abonoFecha) del registro. */
-function dineroDelDia(D){
-  let ef=0, tr=0, abonosEf=0, abonosTr=0, producido=0, restante=0;
+function dineroDelDia(D, incRes){
+  let ef=0, tr=0, abonosEf=0, abonosTr=0, producido=0, restante=0, abonosRes=0;
   const esTr=(tipo)=>(tipo||'').toUpperCase()==='TRANSFERENCIA';
   const add=(monto,tipo)=>{ monto=+monto||0; if(monto<=0)return; if(esTr(tipo)) tr+=monto; else ef+=monto; };
   const addAbono=(monto,tipo)=>{ monto=+monto||0; if(monto<=0)return; if(esTr(tipo)){ tr+=monto; abonosTr+=monto; } else { ef+=monto; abonosEf+=monto; } };
@@ -863,7 +863,11 @@ function dineroDelDia(D){
     if(r.date===D){ const rest=Math.max(0,(+r.valor||0)-ab); add(rest, r.tipo); producido+=(+r.valor||0); restante+=rest; }
     if(ab>0 && abF===D){ addAbono(ab, r.abonoTipo||r.tipo); }
   });
-  return {ef, tr, abonos:abonosEf+abonosTr, abonosEf, abonosTr, producido, restante, ingresos:ef+tr};
+  if(incRes){
+    DB.appointments.forEach(a=>{ if(a.abono && !a.atendida){ const v=+a.abonoValor||0, abF=a.abonoFecha||a.fecha;
+      if(v>0 && abF===D){ addAbono(v, a.abonoTipo); abonosRes+=v; } } });
+  }
+  return {ef, tr, abonos:abonosEf+abonosTr, abonosEf, abonosTr, abonosRes, producido, restante, ingresos:ef+tr};
 }
 function renderInicio(m){
   const tl=todayLog();
@@ -1360,6 +1364,13 @@ function mountServiceForm(host, onSaved){
     });
     // marca la reserva como atendida (para no contar el abono dos veces)
     if(loadedCitaId){ const c=DB.appointments.find(a=>a.id===loadedCitaId); if(c) c.atendida=true; }
+    else { // registro manual: "consume" la reserva cercana de esa clienta (±3 días) para no contar el abono dos veces
+      const nk=cliente.trim().toLowerCase();
+      const cand=DB.appointments.filter(x=>!x.atendida && (+x.abonoValor||0)>0 && (x.nombre||'').trim().toLowerCase()===nk);
+      let best=null, bestDiff=4;
+      cand.forEach(x=>{ const diff=Math.abs((new Date((x.fecha||date)+'T00:00')-new Date(date+'T00:00'))/86400000); if(diff<bestDiff){ bestDiff=diff; best=x; } });
+      if(best) best.atendida=true;
+    }
     upsertClient(cliente, celular);
     save();
     logAct('crear', servicios.length>1?`Registró ${servicios.length} servicios`:'Registró servicio', `${cliente} · ${servicios.map(x=>x.servicio).join(', ')} · ${COP(servicios.reduce((a,x)=>a+(x.valor||0),0))}`);
@@ -1704,7 +1715,7 @@ function openCierre(dateISO){
   const date=dateISO||todayISO();
   const tl=DB.serviceLog.filter(r=>r.date===date);
   const gastosDia=DB.gastos.filter(g=>g.fecha===date);
-  const dd=dineroDelDia(date);                 // dinero realmente recibido ese día
+  const dd=dineroDelDia(date, true);           // dinero recibido ese día (incluye abonos de reservas)
   const efectivo=dd.ef, transfer=dd.tr;
   const ingresos=dd.ingresos;                  // recibido = efectivo + transferencia
   const abonos=dd.abonos;                       // abonos cuyo dinero entró ESE día
@@ -1714,6 +1725,7 @@ function openCierre(dateISO){
   // detalle de abonos recibidos ese día (de dónde vinieron)
   const abonosDetalle=[];
   DB.serviceLog.forEach(r=>{ const ab=+r.abono||0; if(ab>0 && (r.abonoFecha||r.date)===date) abonosDetalle.push({nombre:r.cliente, valor:ab, tipo:r.abonoTipo||r.tipo, paraFecha:r.date, servicio:r.servicio}); });
+  DB.appointments.forEach(a=>{ if(a.abono&&!a.atendida){ const v=+a.abonoValor||0; if(v>0 && (a.abonoFecha||a.fecha)===date) abonosDetalle.push({nombre:a.nombre, valor:v, tipo:a.abonoTipo, paraFecha:a.fecha, servicio:a.servicio, pend:true}); } });
   // por trabajadora
   const byW={};
   tl.forEach(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
@@ -1935,7 +1947,7 @@ function renderRegistros(m){
     const host=document.getElementById('rg_dayPanel'); if(!host) return;
     if(!regDay){ host.innerHTML=''; return; }
     const dr=DB.serviceLog.filter(r=>(r.date||'')===regDay);
-    const dd=dineroDelDia(regDay);
+    const dd=dineroDelDia(regDay, true);   // incluye abonos de reservas de ese día
     const ef=dd.ef, tr=dd.tr, total=dd.producido;
     const cierre=DB.cierres&&DB.cierres[regDay];
     const fechaBonita=new Date(regDay+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
@@ -1956,7 +1968,7 @@ function renderRegistros(m){
         <div class="mini-stat"><span class="mini-lab">💵 Abono efectivo</span><strong>${COP(dd.abonosEf)}</strong></div>
         <div class="mini-stat"><span class="mini-lab">🏦 Abono transfer.</span><strong>${COP(dd.abonosTr)}</strong></div>
       </div>
-      <p class="page-sub" style="margin:10px 0 0;font-size:12px"><strong>Producido</strong>: valor de los servicios de este día (no cambia por los abonos). · <strong>Recibido</strong>: dinero que entró este día. · <strong>Efectivo/Transferencia</strong> ya incluyen los abonos de este día (los abonos de otra fecha NO se cuentan aquí).</p>
+      <p class="page-sub" style="margin:10px 0 0;font-size:12px"><strong>Producido</strong>: valor de los servicios de este día. · <strong>Recibido</strong>: dinero que entró este día (incluye abonos de servicios y de <span style="color:#c15b5b;font-weight:700">RESERVAS</span> hechas este día). Los abonos de otra fecha NO se cuentan aquí.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-rose" id="rg_cierre">🧾 ${cierre?'Ver / rehacer cierre':'Hacer cierre de día'}</button>
         <button class="btn btn-ghost" id="rg_dayClose">Quitar filtro de día</button>
@@ -1971,11 +1983,15 @@ function renderRegistros(m){
     if(s.value){ const f=s.value.toLowerCase(); base=base.filter(r=>((r.cliente||'')+' '+(r.servicio||'')+' '+(r.quienRealiza||'')+' '+(r.celular||'')).toLowerCase().includes(f)); }
     base.sort((a,b)=>((b.date||'')+(b.ts||0)).localeCompare((a.date||'')+(a.ts||0)));
     const host=document.getElementById('rg_list'); const rowsShown=base.slice(0,LIM);
-    const cnt=document.getElementById('rg_count'); if(cnt) cnt.textContent=base.length+' coincidencia(s)'+(base.length>LIM?` · mostrando ${LIM}`:'');
-    if(!rowsShown.length){ host.innerHTML=`<div class="empty"><span class="big">📋</span>No hay registros que coincidan.</div>`; return; }
-    host.innerHTML=`<div class="table-wrap"><table>
-      <thead><tr><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th><th>Abono</th><th class="num">A cobrar</th><th></th></tr></thead>
-      <tbody>${rowsShown.map(r=>{
+    // Reservas cuyo abono entró ese día (solo cuando se ve un día concreto)
+    let resRows=[];
+    if(regDay){
+      resRows=DB.appointments.filter(a=>a.abono && !a.atendida && (+a.abonoValor||0)>0 && (a.abonoFecha||a.fecha)===regDay);
+      if(s.value){ const f=s.value.toLowerCase(); resRows=resRows.filter(a=>((a.nombre||'')+' '+(a.servicio||'')+' '+(a.trabajadora||'')+' '+(a.telefono||'')).toLowerCase().includes(f)); }
+    }
+    const cnt=document.getElementById('rg_count'); if(cnt) cnt.textContent=(base.length+resRows.length)+' registro(s)'+(resRows.length?` · ${resRows.length} reserva(s)`:'')+(base.length>LIM?` · mostrando ${LIM}`:'');
+    if(!rowsShown.length && !resRows.length){ host.innerHTML=`<div class="empty"><span class="big">📋</span>No hay registros que coincidan.</div>`; return; }
+    const svcHtml=rowsShown.map(r=>{
         const ab=+r.abono||0;
         const abFecha=r.abonoFecha||r.date;
         const abFechaTxt=abFecha?new Date(abFecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'}):'';
@@ -1984,6 +2000,7 @@ function renderRegistros(m){
           : '<span style="color:var(--muted)">Sin abono</span>';
         const horaTxt=svcHoraRange(r);
         return `<tr${wrowAttr(workerHex(r.quienRealiza))}>
+        <td></td>
         <td>${r.date||'—'}</td>
         <td style="white-space:nowrap">${horaTxt||'<span style="color:var(--muted)">—</span>'}</td>
         <td><strong>${esc(r.cliente)}</strong>${isImported(r)?' <span class="tag" style="background:var(--cream);color:var(--muted);font-size:10px">importado</span>':''}${r.celular?`<br><span style="font-size:11px;color:var(--muted)">${esc(r.celular)}</span>`:''}</td>
@@ -1993,7 +2010,26 @@ function renderRegistros(m){
         <td>${abonoCell}</td>
         <td class="num"><strong>${COP(r.aCobrar!=null?r.aCobrar:Math.max(0,(+r.valor||0)-ab))}</strong><div style="margin-top:4px">${metodoTag(r.tipo)}</div></td>
         <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-edit="${r.id}">✏️</button> <button class="btn btn-danger btn-sm" data-delr="${r.id}">✕</button></td>
-      </tr>`;}).join("")}</tbody></table></div>`;
+      </tr>`;}).join("");
+    const resHtml=resRows.map(a=>{
+        const ab=+a.abonoValor||0, hex=WORKER_COLOR_HEX[appointmentColor(a)];
+        const citaF=a.fecha?new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'}):'';
+        return `<tr style="--rc:${hex};--rcbg:${hex}12" class="wrow">
+        <td><span style="color:#c15b5b;font-size:10px;font-weight:800;letter-spacing:.5px">RESERVA</span></td>
+        <td>${regDay||'—'}</td>
+        <td style="white-space:nowrap">${esc(horaRange(a))||'<span style="color:var(--muted)">—</span>'}</td>
+        <td><strong>${esc(a.nombre)}</strong>${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}</td>
+        <td>${esc(a.servicio)||'<span style="color:var(--muted)">—</span>'}${citaF?`<br><span style="font-size:11px;color:var(--muted)">cita: ${citaF}</span>`:''}${notaLine(a)}</td>
+        <td>${esc(a.trabajadora)||'—'}</td>
+        <td class="num"><span style="color:var(--muted)">${COP(a.valor)}</span></td>
+        <td><strong>${COP(ab)}</strong><br>${metodoTag(a.abonoTipo)}<br><span style="font-size:11px;color:var(--muted)">reserva</span></td>
+        <td class="num"><span style="color:var(--muted)">${COP(Math.max(0,(+a.valor||0)-ab))}</span></td>
+        <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-editres="${a.id}">✏️</button></td>
+      </tr>`;}).join("");
+    host.innerHTML=`<div class="table-wrap"><table>
+      <thead><tr><th>Tipo</th><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th><th>Abono</th><th class="num">A cobrar</th><th></th></tr></thead>
+      <tbody>${resHtml}${svcHtml}</tbody></table></div>`;
+    host.querySelectorAll('[data-editres]').forEach(b=>b.onclick=()=>openEditAppointment(b.dataset.editres));
     host.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openEditRecord(b.dataset.edit));
     host.querySelectorAll('[data-delr]').forEach(b=>b.onclick=()=>{
       openModal("Eliminar registro","⚠️","<p>¿Eliminar esta entrada? No se puede deshacer.</p>",[{label:"Sí, eliminar",cls:"btn-danger",id:"dr_ok"},{label:"Cancelar",cls:"btn-ghost",id:"dr_x"}],()=>{

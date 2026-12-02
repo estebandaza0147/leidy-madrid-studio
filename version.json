@@ -1,5 +1,5 @@
 {
-  "version": "1.40.0",
+  "version": "1.41.0",
   "date": "2026-12-01",
-  "notes": "Nueva sección 'Retoques pendientes': clientas de uñas semi/acrílicas/press on/pestañas con 15+ días desde su cita y sin cita nueva, con botón para enviar el recordatorio de retoque (plantilla editable)."
+  "notes": "En Registros (ver un día) aparecen también las RESERVAS cuyo abono entró ese día, marcadas en rojo, y su abono cuenta en los totales del día y en el cierre. El dashboard sigue mostrando solo servicios."
 }
