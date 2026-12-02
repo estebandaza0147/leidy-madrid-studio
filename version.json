@@ -1,5 +1,5 @@
 {
-  "version": "1.36.0",
+  "version": "1.36.1",
   "date": "2026-12-01",
-  "notes": "Recordatorios en dos columnas: citas de hoy y citas de mañana, lado a lado en el dashboard."
+  "notes": "Los recordatorios ahora son tarjetas que se adaptan al ancho (ya no se cortan en las dos columnas)."
 }

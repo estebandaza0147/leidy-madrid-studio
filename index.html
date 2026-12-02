@@ -316,7 +316,16 @@ tbody tr.wrow:hover > td{background:#fdf5f1}
 .rolpill{font-size:10px;padding:1px 8px;border-radius:999px;background:#efe4fb;color:#7a4fb0;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
 @keyframes actIn{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
 .hr{height:1px;background:var(--line);margin:18px 0;border:none}
-/* ---------- Columna de WhatsApp ---------- */
+/* ---------- Tarjetas de recordatorios ---------- */
+.rem-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.rem-card{border:1px solid var(--line);border-left:5px solid #ccc;border-radius:14px;padding:11px 13px;animation:actIn .3s both}
+.rem-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rem-time{font-weight:800;font-size:13.5px;white-space:nowrap}
+.rem-name{font-weight:700;margin-top:4px;font-size:14px}
+.rem-sub{font-size:12.5px;color:var(--charcoal);margin-top:2px}
+.rem-phone{font-size:11.5px;color:var(--muted);margin-top:1px}
+.rem-foot{margin-top:9px}
+.rem-abono{font-size:12px;text-align:right}
 #waLauncher{position:fixed;right:0;top:38%;z-index:54;display:flex;flex-direction:column;align-items:center;gap:3px;background:#25D366;color:#fff;border:none;border-radius:14px 0 0 14px;padding:12px 9px;box-shadow:-6px 6px 18px -8px rgba(0,0,0,.4);cursor:pointer}
 #waLauncher .wa-ic{font-size:20px;line-height:1}
 #waLauncher .wa-badge{min-width:18px;height:18px;border-radius:999px;background:#fff;color:#128C4A;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px}
@@ -422,7 +431,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.36.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.36.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1002,14 +1011,20 @@ function renderTodayCitas(){
 function renderRemind(list, hostId, emptyMsg){
   const host=document.getElementById(hostId||'remindTable'); if(!host) return;
   if(!list.length){ host.innerHTML=`<div class="empty"><span class="big">🌙</span>${emptyMsg||'No hay citas.'}</div>`; return; }
-  host.innerHTML=`<div class="table-wrap"><table>
-    <thead><tr><th>Hora</th><th>Clienta</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Recordar</th></tr></thead>
-    <tbody>${list.map(a=>`<tr${wrowAttr(WORKER_COLOR_HEX[appointmentColor(a)])}>
-      <td><strong>${horaRange(a)}</strong></td>
-      <td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.nombre)}${a.telefono?`<br><span style="font-size:11px;color:var(--muted)">${esc(a.telefono)}</span>`:''}${notaLine(a)}</td>
-      <td>${esc(a.servicio)}</td><td>${esc(a.trabajadora)}</td>
-      <td>${abonoCitaBadge(a)}</td>
-      <td><button class="btn btn-rose btn-sm" data-remind="${a.id}">📲 WhatsApp</button></td></tr>`).join("")}</tbody></table></div>`;
+  host.innerHTML=`<div class="rem-list">${list.map(a=>{
+    const hex=WORKER_COLOR_HEX[appointmentColor(a)];
+    return `<div class="rem-card" style="border-left-color:${hex};background:${hex}12">
+      <div class="rem-top">
+        <span class="rem-time">🕐 ${horaRange(a)}</span>
+        <span class="rem-abono">${abonoCitaBadge(a)}</span>
+      </div>
+      <div class="rem-name"><span class="worker-dot" style="background:${hex}"></span>${esc(a.nombre)}</div>
+      <div class="rem-sub">${esc(a.servicio)||'<span style="color:var(--muted)">Sin servicio</span>'}${a.trabajadora?` · <strong>${esc(a.trabajadora)}</strong>`:''}</div>
+      ${a.telefono?`<div class="rem-phone">📞 ${esc(a.telefono)}</div>`:''}
+      ${a.nota?`<div style="margin-top:6px"><span class="nota-mini">📝 ${esc(a.nota)}</span></div>`:''}
+      <div class="rem-foot"><button class="btn btn-rose btn-sm" data-remind="${a.id}" style="width:100%;justify-content:center">📲 Enviar WhatsApp</button></div>
+    </div>`;
+  }).join('')}</div>`;
   host.querySelectorAll('[data-remind]').forEach(b=>b.onclick=()=>sendReminder(DB.appointments.find(x=>x.id===b.dataset.remind)));
 }
 function sendReminder(a){
