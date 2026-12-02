@@ -1,5 +1,5 @@
 {
-  "version": "1.42.0",
+  "version": "1.43.0",
   "date": "2026-12-01",
-  "notes": "El dashboard ahora cuenta también los abonos de las reservas hechas hoy, y especifica cuánto viene de reservas (en rojo). En Detalles se listan esas reservas marcadas."
+  "notes": "Botón 'Sincronizar datos' en el dashboard: reconstruye la hoja de Google (ordenada, reflejando ediciones y borrados) y hace el respaldo local (JSON + Excel). Requiere redesplegar el Code.gs."
 }

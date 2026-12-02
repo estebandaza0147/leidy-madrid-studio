@@ -27,6 +27,7 @@ function doPost(e){
     else if(data.action === 'appointment')    res = crearCita(data.record);
     else if(data.action === 'updateAppointment') res = actualizarCita(data.record);
     else if(data.action === 'batch')          res = guardarLote(data.records);
+    else if(data.action === 'rebuild')        res = reconstruir(data.records);
     else                                      res = {ok:false, error:'accion desconocida'};
     return responder(res, cb);
   }catch(err){
@@ -242,6 +243,40 @@ function actualizarCita(a){
     count++;
   }
   return {ok:true, updated:count};
+}
+
+/* Reconstruye por completo las hojas de los meses desde los datos del programa:
+   borra el área de datos (fila 8 en adelante) y reescribe TODO ordenado por fecha.
+   Así la hoja refleja ediciones y eliminaciones, y queda limpia y ordenada.
+   El programa es la fuente de verdad (tiene todo el histórico que se trajo de aquí). */
+function reconstruir(records){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var byMonth = {};
+  (records||[]).forEach(function(r){
+    if(!r.date) return;
+    var d = new Date(r.date + 'T00:00:00'); if(isNaN(d.getTime())) return;
+    var mn = MESES[d.getMonth()];
+    (byMonth[mn] = byMonth[mn] || []).push(r);
+  });
+  var meses = Object.keys(byMonth), total = 0;
+  for(var i=0;i<meses.length;i++){
+    var mn = meses[i];
+    var rows = byMonth[mn].sort(function(a,b){
+      var c = String(a.date).localeCompare(String(b.date));
+      return c !== 0 ? c : String(a.id||'').localeCompare(String(b.id||''));
+    });
+    var sh = ss.getSheetByName(mn);
+    if(!sh){ sh = ss.insertSheet(mn); encabezado(sh); }
+    var max = sh.getMaxRows();
+    if(max >= 8) sh.getRange(8,1,max-7,13).clearContent();
+    var out = rows.map(function(r){
+      return [ r.id||'', '', r.date, r.cedula||'', r.cliente||'', r.celular||'', r.servicio||'',
+               r.tipo||'', Number(r.valor)||0, Number(r.abono)||0, Number(r.aCobrar)||0,
+               r.quienRealiza||'', Number(r.valorCorresp)||0 ];
+    });
+    if(out.length){ sh.getRange(8,1,out.length,13).setValues(out); total += out.length; }
+  }
+  return {ok:true, meses:meses.length, total:total};
 }
 
 function guardarLote(items){

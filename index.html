@@ -445,7 +445,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.42.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.43.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -889,9 +889,14 @@ function renderInicio(m){
   const retoques=retoqueClients();
   m.innerHTML = `
   <div class="view">
-    <div class="eyebrow">${saludo}</div>
-    <h1 class="page-title">Bienvenida, ${esc(CURRENT.name.split(' ')[0])} ✨</h1>
-    <p class="page-sub">${new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Panel de ${esc(DB.settings.businessName)}</p>
+    <div class="row-between" style="align-items:flex-start;flex-wrap:wrap;gap:10px">
+      <div>
+        <div class="eyebrow">${saludo}</div>
+        <h1 class="page-title" style="margin:0">Bienvenida, ${esc(CURRENT.name.split(' ')[0])} ✨</h1>
+        <p class="page-sub">${new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Panel de ${esc(DB.settings.businessName)}</p>
+      </div>
+      <button class="btn btn-rose" id="btnSyncAll" style="white-space:nowrap">🔄 Sincronizar datos</button>
+    </div>
 
     <div id="updBanner"></div>
 
@@ -969,6 +974,7 @@ function renderInicio(m){
   document.getElementById('kpiCitasHoy').onclick=()=>openDay(todayISO());
   document.getElementById('openRegSvc').onclick=()=>openRegisterService();
   { const bd=document.getElementById('ingDetalles'); if(bd) bd.onclick=()=>openIngresosDetails(); }
+  { const sb=document.getElementById('btnSyncAll'); if(sb) sb.onclick=()=>syncAll(true); }
   renderTodayTable();
   renderTodayCitas();
   renderRemind(citasHoyOrd, 'remindHoy', 'No hay citas para hoy.');
@@ -2775,6 +2781,34 @@ function syncPending(manual){
     DB.serviceLog.forEach(r=>r.synced=true); DB.appointments.forEach(a=>a.synced=true); save(); updateSyncBadge();
     if(manual) toast("Sincronizado con Google ✓ ("+pend.length+")","ok");
   }).catch(()=>{ if(manual) toast("No se pudo sincronizar","err"); });
+}
+/* Reconstruye la hoja de Google desde TODOS los servicios del programa: la deja
+   ordenada y reflejando ediciones/eliminaciones (arregla el desorden en la nube). */
+function rebuildCloud(){
+  if(!syncConfigured() || !navigator.onLine) return Promise.resolve(false);
+  const records=DB.serviceLog.map(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
+    return { id:r.id, date:r.date, cedula:r.cedula||'', cliente:r.cliente||'', celular:r.celular||'',
+             servicio:r.servicio||'', tipo:r.tipo||'', valor:+r.valor||0, abono:+r.abono||0,
+             aCobrar:(r.aCobrar!=null?r.aCobrar:Math.max(0,(+r.valor||0)-(+r.abono||0))),
+             quienRealiza:r.quienRealiza||'', valorCorresp:Math.round((+r.valor||0)*part) }; });
+  return gasPost({action:'rebuild', records}).then(()=>{ DB.serviceLog.forEach(r=>r.synced=true); save(); updateSyncBadge(); return true; }).catch(()=>false);
+}
+/* Botón "Sincronizar datos": sube/ordena todo a la nube y hace los respaldos locales. */
+async function syncAll(manual){
+  toast("Sincronizando datos… ⏳");
+  let cloud=false, back=false;
+  if(syncConfigured()){
+    if(navigator.onLine){ try{ cloud=await rebuildCloud(); }catch(e){} }
+    else { toast("Sin internet: la nube se sincronizará al reconectar","err"); }
+  }
+  try{ back=await autoBackup(false); }catch(e){}   // respaldo JSON + Excel en la carpeta local
+  const partes=[];
+  if(cloud) partes.push("hoja de Google ✓");
+  else if(syncConfigured() && navigator.onLine) partes.push("hoja de Google: sin respuesta");
+  if(back) partes.push("respaldo local ✓");
+  else partes.push("respaldo local: elige carpeta en Ajustes");
+  toast("Sincronización: "+partes.join(" · "), (cloud||back)?"ok":"err");
+  if(VIEW==='inicio') refreshKpis();
 }
 function testSync(){
   const url=DB.settings.syncUrl; if(!url){ toast("Pega el enlace del Apps Script primero","err"); return; }
