@@ -445,7 +445,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.43.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.44.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -876,6 +876,7 @@ function renderInicio(m){
   const dd=dineroDelDia(todayISO(), true);   // dinero recibido hoy (incluye abonos de reservas de hoy)
   const abonos=dd.abonos;              // abonos cuyo dinero entró hoy
   const efectivo=dd.ef, transfer=dd.tr;
+  const gastosHoy=DB.gastos.filter(g=>g.fecha===todayISO()).reduce((a,g)=>a+(+g.valor||0),0);
   const citasHoy=DB.appointments.filter(a=>a.fecha===todayISO());
   const hora=new Date().getHours();
   const saludo = hora<12?"Buenos días":hora<19?"Buenas tardes":"Buenas noches";
@@ -906,6 +907,7 @@ function renderInicio(m){
       <div class="card kpi k3"><div class="lab">💵 En efectivo</div><div class="val">${COP(efectivo)}</div><div class="sub">recibido hoy</div></div>
       <div class="card kpi k5"><div class="lab">🏦 En transferencia</div><div class="val">${COP(transfer)}</div><div class="sub">recibido hoy</div></div>
       <div class="card kpi k4" id="kpiCitasHoy" style="cursor:pointer"><div class="lab">📅 Citas de hoy</div><div class="val">${citasHoy.length}</div><div class="sub">${citasHoy.length?'Toca para ver y contactar →':(citasHoy.filter(a=>!a.abono).length+' sin abono')}</div></div>
+      <div class="card kpi k2" id="kpiGastosHoy" style="cursor:pointer"><div class="lab">🧾 Gastos de hoy</div><div class="val" style="color:#c15b5b">${COP(gastosHoy)}</div><div class="sub">Toca para ver / agregar →</div></div>
     </div>
 
     <div class="hero-cta">
@@ -916,6 +918,7 @@ function renderInicio(m){
       <div style="display:flex;gap:12px;flex-wrap:wrap;position:relative;z-index:1">
         <button class="btn-reservar" id="openReservar"><span class="ic">📅</span> Reservar Cita</button>
         <button class="btn-reservar" id="openRegSvc" style="background:linear-gradient(120deg,var(--gold),var(--gold-soft));color:#4a3a1e;animation:none"><span class="ic">💅</span> Registrar Servicio</button>
+        <button class="btn-reservar" id="openGasto" style="background:linear-gradient(120deg,#c98a85,#b56b6b);animation:none"><span class="ic">🧾</span> Gastos</button>
       </div>
     </div>
 
@@ -975,6 +978,8 @@ function renderInicio(m){
   document.getElementById('openRegSvc').onclick=()=>openRegisterService();
   { const bd=document.getElementById('ingDetalles'); if(bd) bd.onclick=()=>openIngresosDetails(); }
   { const sb=document.getElementById('btnSyncAll'); if(sb) sb.onclick=()=>syncAll(true); }
+  { const gb=document.getElementById('openGasto'); if(gb) gb.onclick=()=>openGasto(); }
+  { const gk=document.getElementById('kpiGastosHoy'); if(gk) gk.onclick=()=>openGastosDia(todayISO()); }
   renderTodayTable();
   renderTodayCitas();
   renderRemind(citasHoyOrd, 'remindHoy', 'No hay citas para hoy.');
@@ -1718,6 +1723,64 @@ function openDay(iso){
 }
 
 /* ============================ CIERRE DE DÍA ============================ */
+/* ===== GASTOS ===== */
+function openGasto(preFecha){
+  const body=`
+    <div class="form-grid">
+      <div class="field col-2"><label class="lab">Concepto / nombre del gasto</label><input id="gs_concepto" placeholder="Ej: Insumos, arriendo, domicilio, servicios…"></div>
+      <div class="field"><label class="lab">¿Cuánto salió?</label><input id="gs_valor" type="number" placeholder="0"></div>
+      <div class="field"><label class="lab">¿Cómo se pagó?</label><select id="gs_metodo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
+      <div class="field"><label class="lab">Fecha</label><input id="gs_fecha" type="date" value="${preFecha||todayISO()}"></div>
+      <div class="field"><label class="lab">Tipo</label><select id="gs_tipo"><option value="variable">Variable</option><option value="fijo">Fijo</option></select></div>
+      <div class="field col-2"><label class="lab">📝 Notas / observaciones (opcional)</label><textarea id="gs_nota" rows="2" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical"></textarea></div>
+    </div>`;
+  openModal("Registrar gasto","🧾",body,[{label:"💾 Guardar gasto",cls:"btn-rose",id:"gs_save"},{label:"Cancelar",cls:"btn-ghost",id:"gs_x"}],()=>{
+    q('#gs_x').onclick=closeModal;
+    q('#gs_save').onclick=()=>{
+      const concepto=q('#gs_concepto').value.trim(); if(!concepto){ toast("Escribe el concepto del gasto","err"); return; }
+      const valor=+q('#gs_valor').value||0; if(valor<=0){ toast("Escribe el valor del gasto","err"); return; }
+      const g={ id:uid(), nombre:concepto, valor, metodo:q('#gs_metodo').value, tipo:q('#gs_tipo').value, fecha:q('#gs_fecha').value||todayISO(), nota:q('#gs_nota').value.trim(), ts:Date.now() };
+      DB.gastos.push(g); save();
+      logAct('crear','Registró gasto',`${concepto} · ${COP(valor)} · ${g.metodo}`);
+      if(syncConfigured()&&navigator.onLine) rebuildCloud();  // sincroniza la nube
+      autoBackup(false);                                      // respaldo local
+      closeModal(); toast("Gasto guardado ✓","ok");
+      if(VIEW==='inicio') refreshKpis();
+    };
+  },"wide");
+}
+function openGastosDia(iso){
+  const date=iso||todayISO();
+  const draw=()=>{
+    const list=DB.gastos.filter(g=>g.fecha===date).sort((a,b)=>(b.ts||0)-(a.ts||0));
+    const total=list.reduce((a,g)=>a+(+g.valor||0),0);
+    const body=`
+      <div class="color-preview" style="justify-content:space-between;margin-bottom:14px"><div>Total gastos del día</div><strong style="color:#c15b5b;font-size:18px">${COP(total)}</strong></div>
+      ${list.length?`<div class="table-wrap"><table>
+        <thead><tr><th>Concepto</th><th>Método</th><th class="num">Valor</th><th>Nota</th><th></th></tr></thead>
+        <tbody>${list.map(g=>`<tr>
+          <td><strong>${esc(g.nombre)}</strong><br><span style="font-size:11px;color:var(--muted)">${g.tipo||'variable'}</span></td>
+          <td>${metodoTag(g.metodo)}</td>
+          <td class="num"><strong>${COP(g.valor)}</strong></td>
+          <td>${g.nota?esc(g.nota):'<span style="color:var(--muted)">—</span>'}</td>
+          <td class="num"><button class="btn btn-danger btn-sm" data-delg="${g.id}">✕</button></td>
+        </tr>`).join('')}</tbody></table></div>`:`<div class="empty"><span class="big">🧾</span>No hay gastos registrados este día.</div>`}`;
+    openModal("Gastos · "+new Date(date+'T00:00').toLocaleDateString('es-CO',{day:'numeric',month:'long',year:'numeric'}),"🧾",body,
+      [{label:"➕ Agregar gasto",cls:"btn-rose",id:"gd_add"},{label:"Cerrar",cls:"btn-ghost",id:"gd_x"}],()=>{
+      q('#gd_x').onclick=closeModal;
+      q('#gd_add').onclick=()=>{ closeModal(); openGasto(date); };
+      document.querySelectorAll('#modalRoot [data-delg]').forEach(b=>b.onclick=()=>{
+        const g=DB.gastos.find(x=>x.id===b.dataset.delg);
+        confirmDelete(`¿Eliminar el gasto <strong>${esc(g?g.nombre:'')}</strong> (${COP(g?g.valor:0)})?`,()=>{
+          DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.delg); save(); logAct('eliminar','Eliminó gasto',g?`${g.nombre} · ${COP(g.valor)}`:'');
+          if(syncConfigured()&&navigator.onLine) rebuildCloud(); autoBackup(false);
+          toast("Gasto eliminado"); if(VIEW==='inicio') refreshKpis(); draw();
+        });
+      });
+    },"wide");
+  };
+  draw();
+}
 function openCierre(dateISO){
   const date=dateISO||todayISO();
   const tl=DB.serviceLog.filter(r=>r.date===date);
@@ -1765,16 +1828,21 @@ function openCierre(dateISO){
     ${Object.keys(byW).length?`<div class="table-wrap"><table><thead><tr><th>Trabajadora</th><th class="num">Servicios</th><th class="num">Producido</th><th class="num">Participación</th><th class="num">Le corresponde</th></tr></thead><tbody>${
       Object.entries(byW).map(([n,v])=>{const c=(workerByName(n)||{}).color;return `<tr><td><span class="worker-dot" style="background:${c?WORKER_COLOR_HEX[c]:'#ccc'}"></span>${esc(n)}</td><td class="num">${v.n}</td><td class="num">${COP(v.bruto)}</td><td class="num">${Math.round(v.p*100)}%</td><td class="num"><strong>${COP(v.part)}</strong></td></tr>`}).join("")
     }</tbody></table></div>`:`<div class="empty">Sin servicios registrados.</div>`}
+    <h3 style="margin:20px 0 10px;font-size:17px">🧾 Gastos del día <span style="color:#c15b5b">(${COP(gasto)})</span></h3>
+    ${gastosDia.length?`<div class="table-wrap"><table><thead><tr><th>Concepto</th><th>Método</th><th class="num">Valor</th><th>Nota</th></tr></thead><tbody>${
+      gastosDia.map(g=>`<tr><td><strong>${esc(g.nombre)}</strong></td><td>${metodoTag(g.metodo)}</td><td class="num"><strong style="color:#c15b5b">− ${COP(g.valor)}</strong></td><td>${g.nota?esc(g.nota):'<span style="color:var(--muted)">—</span>'}</td></tr>`).join('')
+    }</tbody></table></div>`:`<div class="empty">Sin gastos este día.</div>`}
     <h3 style="margin:20px 0 10px;font-size:17px">Servicios realizados</h3>
     ${Object.keys(byS).length?`<div style="display:flex;flex-wrap:wrap;gap:8px">${Object.entries(byS).sort((a,b)=>b[1]-a[1]).map(([n,c])=>`<span class="tag" style="background:var(--cream);color:var(--charcoal);padding:6px 12px">${esc(n)} <strong>×${c}</strong></span>`).join("")}</div>`:`<div class="empty">—</div>`}`;
   const foot=[];
   foot.push({label:(yaCerrado?"✅ Cierre hecho (actualizar)":"✅ Marcar cierre hecho"),cls:"btn-rose",id:"cierre_done"});
   if(isAdmin()){ foot.push({label:"◀ Día anterior",cls:"btn-ghost",id:"cierre_prev"},{label:"Día siguiente ▶",cls:"btn-ghost",id:"cierre_next"}); }
-  foot.push({label:"⬇️ CSV",cls:"btn-gold",id:"cierre_csv"},{label:"Cerrar",cls:"btn-ghost",id:"cierre_close"});
+  foot.push({label:"🧾 Agregar gasto",cls:"btn-ghost",id:"cierre_gasto"},{label:"⬇️ CSV",cls:"btn-gold",id:"cierre_csv"},{label:"Cerrar",cls:"btn-ghost",id:"cierre_close"});
   const shiftDate=(n)=>{ const d=new Date(date+'T00:00'); d.setDate(d.getDate()+n); return localISO(d); };
   openModal("Cierre de día · "+new Date(date+'T00:00').toLocaleDateString('es-CO',{day:'numeric',month:'long',year:'numeric'}),"🧾",body,foot,()=>{
     q('#cierre_close').onclick=closeModal;
     q('#cierre_csv').onclick=()=>exportDayCSV(date);
+    { const gb=q('#cierre_gasto'); if(gb) gb.onclick=()=>{ closeModal(); openGasto(date); }; }
     q('#cierre_done').onclick=()=>{
       if(!DB.cierres) DB.cierres={};
       DB.cierres[date]={ts:Date.now(), by:CURRENT.name};
@@ -2791,7 +2859,8 @@ function rebuildCloud(){
              servicio:r.servicio||'', tipo:r.tipo||'', valor:+r.valor||0, abono:+r.abono||0,
              aCobrar:(r.aCobrar!=null?r.aCobrar:Math.max(0,(+r.valor||0)-(+r.abono||0))),
              quienRealiza:r.quienRealiza||'', valorCorresp:Math.round((+r.valor||0)*part) }; });
-  return gasPost({action:'rebuild', records}).then(()=>{ DB.serviceLog.forEach(r=>r.synced=true); save(); updateSyncBadge(); return true; }).catch(()=>false);
+  const gastos=DB.gastos.map(g=>({ fecha:g.fecha||'', nombre:g.nombre||'', valor:+g.valor||0, metodo:g.metodo||'', tipo:g.tipo||'', nota:g.nota||'' }));
+  return gasPost({action:'rebuild', records, gastos}).then(()=>{ DB.serviceLog.forEach(r=>r.synced=true); save(); updateSyncBadge(); return true; }).catch(()=>false);
 }
 /* Botón "Sincronizar datos": sube/ordena todo a la nube y hace los respaldos locales. */
 async function syncAll(manual){

@@ -27,7 +27,7 @@ function doPost(e){
     else if(data.action === 'appointment')    res = crearCita(data.record);
     else if(data.action === 'updateAppointment') res = actualizarCita(data.record);
     else if(data.action === 'batch')          res = guardarLote(data.records);
-    else if(data.action === 'rebuild')        res = reconstruir(data.records);
+    else if(data.action === 'rebuild')        res = reconstruir(data.records, data.gastos);
     else                                      res = {ok:false, error:'accion desconocida'};
     return responder(res, cb);
   }catch(err){
@@ -249,7 +249,7 @@ function actualizarCita(a){
    borra el área de datos (fila 8 en adelante) y reescribe TODO ordenado por fecha.
    Así la hoja refleja ediciones y eliminaciones, y queda limpia y ordenada.
    El programa es la fuente de verdad (tiene todo el histórico que se trajo de aquí). */
-function reconstruir(records){
+function reconstruir(records, gastos){
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var byMonth = {};
   (records||[]).forEach(function(r){
@@ -275,6 +275,16 @@ function reconstruir(records){
                r.quienRealiza||'', Number(r.valorCorresp)||0 ];
     });
     if(out.length){ sh.getRange(8,1,out.length,13).setValues(out); total += out.length; }
+  }
+  // Hoja de GASTOS (si el programa la envía)
+  if(gastos){
+    var gsh = ss.getSheetByName('GASTOS');
+    if(!gsh){ gsh = ss.insertSheet('GASTOS'); }
+    gsh.clear();
+    gsh.getRange(1,1,1,6).setValues([['FECHA','CONCEPTO','VALOR','METODO','TIPO','NOTA']]);
+    var grows = (gastos||[]).slice().sort(function(a,b){ return String(a.fecha).localeCompare(String(b.fecha)); })
+      .map(function(g){ return [ g.fecha||'', g.nombre||'', Number(g.valor)||0, g.metodo||'', g.tipo||'', g.nota||'' ]; });
+    if(grows.length) gsh.getRange(2,1,grows.length,6).setValues(grows);
   }
   return {ok:true, meses:meses.length, total:total};
 }

@@ -1,5 +1,5 @@
 {
-  "version": "1.43.0",
+  "version": "1.44.0",
   "date": "2026-12-01",
-  "notes": "Botón 'Sincronizar datos' en el dashboard: reconstruye la hoja de Google (ordenada, reflejando ediciones y borrados) y hace el respaldo local (JSON + Excel). Requiere redesplegar el Code.gs."
+  "notes": "Botón Gastos en el dashboard (concepto, valor, método efectivo/transferencia, notas). KPI 'Gastos de hoy', se descuentan en el cierre y se sincronizan a la nube (hoja GASTOS) y respaldos. Requiere redesplegar Code.gs."
 }
