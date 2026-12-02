@@ -445,7 +445,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.47.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.47.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -2434,20 +2434,32 @@ function settingsGastos(p){
           <td class="num"><button class="btn btn-danger btn-sm" data-gd="${g.id}">✕</button></td>
         </tr>`).join(''):`<tr><td colspan="6" style="color:var(--muted);padding:14px">Sin ${titulo.toLowerCase()}.</td></tr>`}</tbody></table></div>`;
   }
-  const PLANTILLA_FIJOS=['Arriendo del local','Servicios públicos (luz y agua)','Internet / teléfono','Nómina / sueldos','Insumos fijos','Publicidad','Software / aplicaciones'];
+  /* Gastos fijos tomados del Excel (fechas convertidas a 2026). */
+  const PLANTILLA_FIJOS=[
+    {nombre:'ARRIENDO LOCAL', valor:1000000, fecha:'2026-12-01'},
+    {nombre:'EPS',            valor:800000,  fecha:'2026-12-01'},
+    {nombre:'PLATAFORMA',     valor:100000,  fecha:'2026-12-01'},
+    {nombre:'VIVIANA 5 días', valor:290000,  fecha:'2026-12-06'},
+    {nombre:'PLATAFORMAS',    valor:100000,  fecha:'2026-12-09'},
+    {nombre:'PLATAFORMAS',    valor:100000,  fecha:'2026-12-06'},
+    {nombre:'VIVIANA 5 días', valor:300000,  fecha:'2026-12-13'},
+    {nombre:'PLATAFORMAS',    valor:100000,  fecha:'2026-12-14'},
+    {nombre:'PLATAFORMAS',    valor:100000,  fecha:'2026-12-17'},
+    {nombre:'PLATAFORMA',     valor:100000,  fecha:'2026-12-21'},
+    {nombre:'PLATAFORMAS',    valor:60000,   fecha:'2026-12-25'},
+    {nombre:'PLATAFORMAS',    valor:60000,   fecha:'2026-12-30'},
+    {nombre:'VIVIANA 14 DIAS',valor:840000,  fecha:'2026-12-31'}
+  ];
   function cargarPlantillaFijos(){
-    const mesISO=todayISO().slice(0,7)+'-01';   // 1° del mes actual (2026)
-    const existentes=new Set(DB.gastos.filter(g=>g.tipo==='fijo').map(g=>(g.nombre||'').toLowerCase().trim()));
-    let añadidos=0;
-    PLANTILLA_FIJOS.forEach(n=>{ if(!existentes.has(n.toLowerCase())){ DB.gastos.push({id:uid(),tipo:'fijo',nombre:n,valor:0,metodo:DB.paymentTypes[0],fecha:mesISO,nota:'',ts:Date.now()}); añadidos++; } });
-    save(); logAct('crear','Cargó plantilla de gastos fijos',añadidos+' concepto(s)'); draw();
-    toast(añadidos?`${añadidos} gasto(s) fijo(s) agregados · ponles el valor`:"Ya tenías esos gastos fijos","ok");
+    PLANTILLA_FIJOS.forEach((x,idx)=>{ DB.gastos.push({id:uid(),tipo:'fijo',nombre:x.nombre,valor:x.valor,metodo:DB.paymentTypes[0],fecha:x.fecha,nota:'',ts:Date.now()+idx}); });
+    save(); logAct('crear','Cargó gastos fijos del Excel',PLANTILLA_FIJOS.length+' registros'); draw();
+    toast(`${PLANTILLA_FIJOS.length} gastos fijos cargados ✓`,"ok");
   }
   function draw(){
     const hayFijos=DB.gastos.some(g=>g.tipo==='fijo');
     p.innerHTML=`<h2 style="font-size:19px">🧾 Gastos</h2>
       <p class="page-sub">Edita el concepto, valor, método, fecha o nota. Cada cambio se guarda y <strong>se sincroniza solo</strong> con la nube y el respaldo.</p>
-      ${!hayFijos?`<div class="color-preview" style="margin-bottom:12px"><div>¿No tienes tus gastos fijos aún? <strong>Carga una plantilla</strong> con los conceptos comunes y solo ponles el valor.</div><button class="btn btn-gold btn-sm" id="gPlantilla">📋 Cargar plantilla de gastos fijos</button></div>`:''}
+      ${!hayFijos?`<div class="color-preview" style="margin-bottom:12px"><div>Carga tus <strong>gastos fijos del Excel</strong> (ya con fecha 2026). Luego puedes editar valores o fechas.</div><button class="btn btn-gold btn-sm" id="gPlantilla">📋 Cargar gastos fijos del Excel</button></div>`:''}
       ${section('fijo','📌 Gastos fijos')}
       <div class="hr"></div>
       ${section('variable','🔄 Gastos variables')}`;
