@@ -41,6 +41,7 @@ function doGet(e){
   var action = e && e.parameter && e.parameter.action;
   if(action === 'pull') return responder(leerServicios(), cb);
   if(action === 'calendar') return responder(leerCitas(), cb);
+  if(action === 'gastos') return responder(leerGastos(), cb);
   return responder({ok:true, service:'Leidy Madrid Studio', version:'1.0', time:new Date().toISOString(), pong:true}, cb);
 }
 
@@ -125,6 +126,32 @@ function fmtFecha(v){
   m = s.match(/(\d{1,2})[\/](\d{1,2})[\/](\d{4})/);         // 01/04/2025 (dd/mm/aaaa)
   if(m) return m[3] + '-' + ('0'+m[2]).slice(-2) + '-' + ('0'+m[1]).slice(-2);
   return '';
+}
+
+/* Lee la hoja GASTOS (para que otro equipo pueda traerlos a local). */
+function leerGastos(){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName('GASTOS');
+  var out = [];
+  if(sh){
+    var max = sh.getLastRow();
+    if(max >= 2){
+      var vals = sh.getRange(2,1,max-1,6).getValues();
+      for(var i=0;i<vals.length;i++){
+        var r = vals[i];
+        if(r[1] === '' || r[1] == null) continue;
+        out.push({
+          fecha: (fmtFecha(r[0]) || String(r[0]||'')),
+          nombre: String(r[1]),
+          valor: Number(r[2])||0,
+          metodo: (r[3]==null?'':String(r[3])),
+          tipo: (r[4]==null?'':String(r[4])),
+          nota: (r[5]==null?'':String(r[5]))
+        });
+      }
+    }
+  }
+  return {ok:true, gastos: out};
 }
 
 function responder(obj, cb){

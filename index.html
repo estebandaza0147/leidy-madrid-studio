@@ -445,7 +445,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.45.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.46.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -910,7 +910,7 @@ function renderInicio(m){
         <h1 class="page-title" style="margin:0">Bienvenida, ${esc(CURRENT.name.split(' ')[0])} ✨</h1>
         <p class="page-sub">${new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Panel de ${esc(DB.settings.businessName)}</p>
       </div>
-      <button class="btn btn-rose" id="btnSyncAll" style="white-space:nowrap">🔄 Sincronizar datos</button>
+      <button class="btn btn-rose" id="btnSyncAll" style="white-space:nowrap" title="Revisa si hay datos nuevos en la nube para traer a este equipo">☁️ Sincronizar con la nube</button>
     </div>
 
     <div id="updBanner"></div>
@@ -991,7 +991,7 @@ function renderInicio(m){
   document.getElementById('kpiCitasHoy').onclick=()=>openDay(todayISO());
   document.getElementById('openRegSvc').onclick=()=>openRegisterService();
   { const bd=document.getElementById('ingDetalles'); if(bd) bd.onclick=()=>openIngresosDetails(); }
-  { const sb=document.getElementById('btnSyncAll'); if(sb) sb.onclick=()=>syncAll(true); }
+  { const sb=document.getElementById('btnSyncAll'); if(sb) sb.onclick=()=>checkCloudForLocal(); }
   { const gb=document.getElementById('openGasto'); if(gb) gb.onclick=()=>openGasto(); }
   { const gk=document.getElementById('kpiGastosHoy'); if(gk) gk.onclick=()=>openGastosDia(todayISO()); }
   renderTodayTable();
@@ -2967,6 +2967,59 @@ function pullFromGoogle(){
   s.onerror=()=>{ if(!done){ cleanup(); toast("No se pudo conectar","err"); } };
   s.src=url+(url.includes("?")?"&":"?")+"action=pull&callback="+cb;
   document.body.appendChild(s);
+}
+/* Pide datos a la nube por JSONP y devuelve una promesa con la respuesta. */
+function jsonpGet(action, timeoutMs){
+  return new Promise((resolve,reject)=>{
+    const url=DB.settings.syncUrl; if(!url){ reject('no-url'); return; }
+    const cb='lmj_'+Date.now()+'_'+Math.floor(Math.random()*10000);
+    const s=document.createElement('script');
+    const timer=setTimeout(()=>{ cleanup(); reject('timeout'); }, timeoutMs||60000);
+    function cleanup(){ clearTimeout(timer); try{delete window[cb];}catch(e){} s.remove(); }
+    window[cb]=res=>{ cleanup(); resolve(res); };
+    s.onerror=()=>{ cleanup(); reject('error'); };
+    s.src=url+(url.includes('?')?'&':'?')+'action='+action+'&callback='+cb;
+    document.body.appendChild(s);
+  });
+}
+/* Botón superior: revisa la NUBE y, si hay datos que no están en este equipo,
+   avisa y ofrece traerlos (nube → local). El envío local → nube es automático. */
+async function checkCloudForLocal(){
+  if(!syncConfigured()){ toast("Configura el enlace de Google en Ajustes","err"); return; }
+  if(!navigator.onLine){ toast("Sin internet","err"); return; }
+  toast("Revisando la nube… ⏳");
+  let svc=[], gas=[];
+  try{ const r=await jsonpGet('pull',90000); if(r&&r.ok&&r.servicios) svc=r.servicios; }
+  catch(e){ toast("No se pudo revisar la nube. Revisa tu internet.","err"); return; }
+  try{ const r=await jsonpGet('gastos',30000); if(r&&r.ok&&r.gastos) gas=r.gastos; }catch(e){}
+  const existing=new Set(DB.serviceLog.map(r=>r.id||keyOf(r)));
+  const nuevosSvc=[];
+  svc.forEach(r=>{ if(!r.date||!r.servicio||!r.cliente) return;
+    let rid=r.id||keyOf(r);
+    if(typeof rid==='string' && rid.indexOf('x-')===0 && r.date.length>=4) rid='x'+r.date.slice(0,4)+rid.slice(1);
+    if(!existing.has(rid)) nuevosSvc.push(Object.assign({}, r, {id:rid})); });
+  const gkey=g=>[g.fecha,(g.nombre||'').toLowerCase().trim(),g.valor,(g.tipo||'')].join('|');
+  const gexist=new Set(DB.gastos.map(gkey));
+  const nuevosGas=gas.filter(g=>g.nombre && !gexist.has(gkey(g)));
+  const totalNuevos=nuevosSvc.length+nuevosGas.length;
+  if(!totalNuevos){ toast("Este equipo ya está al día con la nube ✓","ok"); return; }
+  openModal("☁️ Datos nuevos en la nube","☁️",
+    `<p style="font-size:16px;text-align:center;margin:6px 0 10px">Se encontraron <strong>${totalNuevos}</strong> registro(s) en la nube que no están en este equipo:</p>
+     <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+       ${nuevosSvc.length?`<div class="mini-stat"><span class="mini-lab">Servicios</span><strong>${nuevosSvc.length}</strong></div>`:''}
+       ${nuevosGas.length?`<div class="mini-stat"><span class="mini-lab">Gastos</span><strong>${nuevosGas.length}</strong></div>`:''}
+     </div>
+     <p class="page-sub" style="text-align:center;margin-top:12px">¿Quieres traerlos a este equipo?</p>`,
+    [{label:"✅ Sí, traer a local",cls:"btn-rose",id:"cl_yes"},{label:"No, dejar así",cls:"btn-ghost",id:"cl_no"}],()=>{
+      q('#cl_no').onclick=closeModal;
+      q('#cl_yes').onclick=()=>{
+        nuevosSvc.forEach(r=>DB.serviceLog.push(Object.assign({}, r, {tipo:(r.tipo||'').toUpperCase(), synced:true, createdBy:'Google', imported:true, ts:Date.now()})));
+        nuevosGas.forEach(g=>DB.gastos.push({id:uid(), nombre:g.nombre, valor:+g.valor||0, metodo:g.metodo||'', tipo:g.tipo||'variable', fecha:g.fecha||'', nota:g.nota||'', ts:Date.now()}));
+        saveLocal(); updateSyncBadge(); closeModal();   // guarda local sin reenviar a la nube
+        toast(`Traídos ✓ · ${nuevosSvc.length} servicio(s), ${nuevosGas.length} gasto(s)`,"ok");
+        if(VIEW==='inicio') refreshKpis(); if(VIEW==='clientas') renderClientas(document.getElementById('main'));
+      };
+    });
 }
 function offerImportFromGoogle(){
   const n=DB.serviceLog.length;

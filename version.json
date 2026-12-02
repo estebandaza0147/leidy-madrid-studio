@@ -1,5 +1,5 @@
 {
-  "version": "1.45.0",
+  "version": "1.46.0",
   "date": "2026-12-02",
-  "notes": "Ajustes → Gastos rediseñado (fijos y variables, editar concepto/valor/método/fecha/nota y agregar). Auto-sincronización: cada cambio local actualiza solo el respaldo y la hoja en la nube, sin tocar el botón."
+  "notes": "El botón superior ahora revisa la NUBE: si hay servicios o gastos que no están en este equipo, avisa y ofrece traerlos (nube → local). El envío local → nube es automático."
 }
