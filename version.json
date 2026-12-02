@@ -1,5 +1,5 @@
 {
-  "version": "1.41.0",
+  "version": "1.42.0",
   "date": "2026-12-01",
-  "notes": "En Registros (ver un día) aparecen también las RESERVAS cuyo abono entró ese día, marcadas en rojo, y su abono cuenta en los totales del día y en el cierre. El dashboard sigue mostrando solo servicios."
+  "notes": "El dashboard ahora cuenta también los abonos de las reservas hechas hoy, y especifica cuánto viene de reservas (en rojo). En Detalles se listan esas reservas marcadas."
 }

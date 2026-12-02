@@ -445,7 +445,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.41.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.42.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -873,7 +873,7 @@ function renderInicio(m){
   const tl=todayLog();
   const ingresos=tl.reduce((a,r)=>a+(r.valor||0),0);
   const porCobrar=tl.reduce((a,r)=>a+(r.aCobrar||0),0);
-  const dd=dineroDelDia(todayISO());   // dinero realmente recibido hoy (abonos por su fecha)
+  const dd=dineroDelDia(todayISO(), true);   // dinero recibido hoy (incluye abonos de reservas de hoy)
   const abonos=dd.abonos;              // abonos cuyo dinero entró hoy
   const efectivo=dd.ef, transfer=dd.tr;
   const citasHoy=DB.appointments.filter(a=>a.fecha===todayISO());
@@ -897,7 +897,7 @@ function renderInicio(m){
 
     <div class="grid kpis">
       <div class="card kpi k1"><div class="lab">💰 Ingresos de hoy</div><div class="val">${COP(ingresos)}</div><div class="sub">${tl.length} servicio(s) registrados${tl.length?` · <button class="mini-link" id="ingDetalles" style="font-size:12.5px">Detalles →</button>`:''}</div></div>
-      <div class="card kpi k2"><div class="lab">💵 Abonos</div><div class="val">${COP(abonos)}</div><div class="sub">recibidos hoy</div></div>
+      <div class="card kpi k2"><div class="lab">💵 Abonos</div><div class="val">${COP(abonos)}</div><div class="sub">recibidos hoy${dd.abonosRes>0?` · <span style="color:#c15b5b;font-weight:700">${COP(dd.abonosRes)} de reservas</span>`:''}</div></div>
       <div class="card kpi k3"><div class="lab">💵 En efectivo</div><div class="val">${COP(efectivo)}</div><div class="sub">recibido hoy</div></div>
       <div class="card kpi k5"><div class="lab">🏦 En transferencia</div><div class="val">${COP(transfer)}</div><div class="sub">recibido hoy</div></div>
       <div class="card kpi k4" id="kpiCitasHoy" style="cursor:pointer"><div class="lab">📅 Citas de hoy</div><div class="val">${citasHoy.length}</div><div class="sub">${citasHoy.length?'Toca para ver y contactar →':(citasHoy.filter(a=>!a.abono).length+' sin abono')}</div></div>
@@ -981,9 +981,9 @@ function renderInicio(m){
 function openIngresosDetails(){
   const tl=todayLog();
   const ing=tl.reduce((a,r)=>a+(+r.valor||0),0);
-  const dd=dineroDelDia(todayISO());
+  const dd=dineroDelDia(todayISO(), true);
   const ef=dd.ef, tr=dd.tr;
-  const citaAb=DB.appointments.filter(a=>a.abono&&!a.atendida&&a.fecha===todayISO());
+  const citaAb=DB.appointments.filter(a=>a.abono&&!a.atendida&&(+a.abonoValor||0)>0&&(a.abonoFecha||a.fecha)===todayISO());
   const metodo=metodoTag;
   const resumen=`
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
@@ -992,6 +992,7 @@ function openIngresosDetails(){
       <div class="mini-stat"><span class="mini-lab">💵 Efectivo</span><strong>${COP(ef)}</strong></div>
       <div class="mini-stat"><span class="mini-lab">🏦 Transferencia</span><strong>${COP(tr)}</strong></div>
       <div class="mini-stat"><span class="mini-lab">Abonos hoy</span><strong>${COP(dd.abonos)}</strong></div>
+      ${dd.abonosRes>0?`<div class="mini-stat"><span class="mini-lab" style="color:#c15b5b">De reservas</span><strong>${COP(dd.abonosRes)}</strong></div>`:''}
     </div>`;
   const filas = tl.length ? tl.map(r=>{
     const ab=+r.abono||0, rest=Math.max(0,(+r.valor||0)-ab);
@@ -1012,8 +1013,8 @@ function openIngresosDetails(){
       <thead><tr><th>Clienta</th><th>Servicio</th><th>Valor</th><th>Abonó</th><th>Pagó el resto</th><th>Realiza</th></tr></thead>
       <tbody>${filas}</tbody></table></div>`;
   const tablaCitas = citaAb.length ? `
-    <h3 style="font-size:15px;margin:18px 0 8px">Abonos de reservas de hoy (pendientes)</h3>
-    <p class="page-sub" style="margin:0 0 8px"><strong>No</strong> se cuentan en el dinero de arriba. Entran cuando registres el servicio de la clienta.</p>
+    <h3 style="font-size:15px;margin:18px 0 8px"><span style="color:#c15b5b">RESERVAS</span> · abonos recibidos hoy</h3>
+    <p class="page-sub" style="margin:0 0 8px"><strong>Sí</strong> se cuentan en el dinero de arriba (abono entró hoy, aunque la cita sea otro día).</p>
     <div class="table-wrap"><table>
       <thead><tr><th>Clienta</th><th>Abonó</th><th>Método</th><th>Para la cita del</th><th>Trabajadora</th></tr></thead>
       <tbody>${citaAb.map(a=>`<tr${wrowAttr(WORKER_COLOR_HEX[appointmentColor(a)])}>
