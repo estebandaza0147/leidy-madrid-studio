@@ -337,6 +337,11 @@ tbody tr.wrow:hover > td{background:#fdf5f1}
 .wadock-btns{display:flex;gap:6px}
 .wadock-btns button{width:32px;height:32px;border-radius:9px;background:var(--cream);border:1px solid var(--line);cursor:pointer;font-size:14px}
 .wadock-btns button:hover{background:var(--rose);color:#fff}
+.wadock-ctrls{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.wa-seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.wa-seg button{border:none;background:var(--cream);padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;color:var(--charcoal)}
+.wa-seg button.on{background:#25D366;color:#fff}
+.wa-auto{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--charcoal);cursor:pointer}
 .wadock-hint{font-size:11.5px;color:var(--muted);padding:8px 16px;border-bottom:1px solid var(--line)}
 .wadock-body{flex:1;overflow-y:auto;padding:14px}
 .wa-item{border:1px solid var(--line);border-left:4px solid #25D366;border-radius:14px;padding:12px;margin-bottom:12px;background:var(--white);animation:actIn .3s both}
@@ -412,7 +417,14 @@ tbody tr.wrow:hover > td{background:#fdf5f1}
         <button id="waHide" title="Ocultar">✕</button>
       </div>
     </div>
-    <div class="wadock-hint">Se abre en <strong>una sola ventana</strong> de WhatsApp Web (se actualiza con cada clic). El mensaje queda listo: solo das <strong>Send</strong>.</div>
+    <div class="wadock-ctrls">
+      <div class="wa-seg" id="waMethodSeg">
+        <button data-wm="desktop" title="Abre la app WhatsApp de escritorio">💻 App</button>
+        <button data-wm="web" title="Abre WhatsApp Web en el navegador">🌐 Web</button>
+      </div>
+      <label class="wa-auto"><input type="checkbox" id="waAuto"> Abrir automático</label>
+    </div>
+    <div class="wadock-hint" id="waHint"></div>
     <div id="waDockBody" class="wadock-body"></div>
   </aside>
 </div>
@@ -431,7 +443,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.36.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.37.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1035,22 +1047,34 @@ function sendReminder(a){
 }
 /* ===== Columna lateral de WhatsApp (dock) ===== */
 let WA_QUEUE=[], WA_WIN=null;
-/* Abre WhatsApp Web SIEMPRE en la misma ventana (nombre fijo): cada clic la reutiliza
-   y la actualiza al nuevo chat, en vez de abrir una pestaña nueva cada vez. */
-function waOpenChat(phone, msg){
-  phone=(phone||'').replace(/\D/g,'');
-  const url = phone ? `https://web.whatsapp.com/send?phone=57${phone}&text=${encodeURIComponent(msg||'')}`
-                    : `https://web.whatsapp.com/send?text=${encodeURIComponent(msg||'')}`;
-  WA_WIN=window.open(url,'lmWhatsApp');  // nombre fijo: reutiliza la misma ventana
-  try{ if(WA_WIN) WA_WIN.focus(); }catch(e){}
+function waMethod(){ try{ return localStorage.getItem('LMS_waMethod')||'web'; }catch(e){ return 'web'; } }
+function waSetMethod(v){ try{ localStorage.setItem('LMS_waMethod',v); }catch(e){} }
+function waAutoPref(){ try{ return localStorage.getItem('LMS_waAuto')!=='0'; }catch(e){ return true; } }
+function waSetAuto(v){ try{ localStorage.setItem('LMS_waAuto',v?'1':'0'); }catch(e){} }
+function waChatUrl(phone, msg){
+  phone=(phone||'').replace(/\D/g,''); const p=phone?('57'+phone):'';
+  const t=encodeURIComponent(msg||'');
+  if(waMethod()==='desktop') return p?`whatsapp://send?phone=${p}&text=${t}`:`whatsapp://send?text=${t}`;
+  return p?`https://web.whatsapp.com/send?phone=${p}&text=${t}`:`https://web.whatsapp.com/send?text=${t}`;
 }
-/* Prepara el mensaje en la columna y abre WhatsApp Web listo para enviar. */
+/* Abre el chat: en la App de escritorio (whatsapp://, no abre navegador) o en WhatsApp Web
+   SIEMPRE en la misma ventana (nombre fijo), según la preferencia elegida. */
+function waOpenChat(phone, msg){
+  const url=waChatUrl(phone, msg);
+  if(waMethod()==='desktop'){
+    const a=document.createElement('a'); a.href=url; a.style.display='none'; document.body.appendChild(a); a.click(); setTimeout(()=>{try{a.remove();}catch(e){}},600);
+  } else {
+    WA_WIN=window.open(url,'lmWhatsApp'); try{ if(WA_WIN) WA_WIN.focus(); }catch(e){}
+  }
+}
+/* Prepara el mensaje en la columna. Si "Abrir automático" está activo, también abre el chat. */
 function waGo(nombre, tel, msg){
   const phone=(tel||'').replace(/\D/g,'');
   WA_QUEUE.unshift({ id:uid(), nombre:nombre||'', tel:phone, msg:msg||'' });
   if(WA_QUEUE.length>40) WA_QUEUE=WA_QUEUE.slice(0,40);
   waOpenDock(); renderWaDock();
-  waOpenChat(phone, msg);
+  if(waAutoPref()) waOpenChat(phone, msg);
+  else toast('Mensaje listo en el panel de WhatsApp →','ok');
 }
 function waSetPref(v){ try{ localStorage.setItem('LMS_waOpen', v?'1':'0'); }catch(e){} }
 function waOpenDock(){ const d=document.getElementById('waDock'); if(d) d.classList.add('open'); waSetPref(true); updateWaLauncher(); }
@@ -1078,12 +1102,26 @@ function renderWaDock(){
   body.querySelectorAll('[data-wadel]').forEach(b=>b.onclick=()=>{ WA_QUEUE=WA_QUEUE.filter(x=>x.id!==b.dataset.wadel); renderWaDock(); });
   updateWaLauncher();
 }
+function waRefreshControls(){
+  const seg=document.getElementById('waMethodSeg');
+  if(seg) seg.querySelectorAll('[data-wm]').forEach(b=>b.classList.toggle('on', b.dataset.wm===waMethod()));
+  const chk=document.getElementById('waAuto'); if(chk) chk.checked=waAutoPref();
+  const hint=document.getElementById('waHint');
+  if(hint){
+    const m = waMethod()==='desktop' ? 'Abre la <strong>app WhatsApp de escritorio</strong> (no el navegador).' : 'Abre <strong>WhatsApp Web</strong> en una sola ventana (se reutiliza).';
+    const au = waAutoPref() ? ' El chat se abre al tocar el botón.' : ' <strong>No</strong> abre nada: el mensaje queda en el panel; tú das “Abrir en WhatsApp”.';
+    hint.innerHTML=m+au+' El mensaje queda listo: solo das <strong>Send</strong>.';
+  }
+}
 function setupWaDock(){
   const L=document.getElementById('waLauncher'); if(L) L.onclick=()=>{ waOpenDock(); renderWaDock(); };
   const hide=document.getElementById('waHide'); if(hide) hide.onclick=()=>waHideDock();
   const wide=document.getElementById('waWide'); if(wide) wide.onclick=()=>{ const d=document.getElementById('waDock'); if(d) d.classList.toggle('wide'); };
   const clr=document.getElementById('waClear'); if(clr) clr.onclick=()=>{ WA_QUEUE=[]; renderWaDock(); };
-  renderWaDock(); updateWaLauncher();
+  const seg=document.getElementById('waMethodSeg');
+  if(seg) seg.querySelectorAll('[data-wm]').forEach(b=>b.onclick=()=>{ waSetMethod(b.dataset.wm); waRefreshControls(); });
+  const chk=document.getElementById('waAuto'); if(chk) chk.onchange=()=>{ waSetAuto(chk.checked); waRefreshControls(); };
+  waRefreshControls(); renderWaDock(); updateWaLauncher();
 }
 
 /* ---- formulario registrar servicio ---- */
