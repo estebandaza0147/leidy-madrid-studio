@@ -1,5 +1,5 @@
 {
-  "version": "1.37.0",
+  "version": "1.38.0",
   "date": "2026-12-01",
-  "notes": "Panel de WhatsApp con opciones: abrir en la App de escritorio (whatsapp://, sin navegador) o en Web, y 'Abrir automático' on/off para no cambiar de ventana al presionar el botón."
+  "notes": "El panel de WhatsApp tiene un editor de plantillas (✏️): recordatorio, reactivar clienta y catálogos de uñas/pestañas/cejas, con variables {nombre}, {fecha}, {servicio}, etc."
 }

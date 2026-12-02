@@ -337,6 +337,7 @@ tbody tr.wrow:hover > td{background:#fdf5f1}
 .wadock-btns{display:flex;gap:6px}
 .wadock-btns button{width:32px;height:32px;border-radius:9px;background:var(--cream);border:1px solid var(--line);cursor:pointer;font-size:14px}
 .wadock-btns button:hover{background:var(--rose);color:#fff}
+.wadock-btns button.on{background:#25D366;color:#fff;border-color:#25D366}
 .wadock-ctrls{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .wa-seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
 .wa-seg button{border:none;background:var(--cream);padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;color:var(--charcoal)}
@@ -412,6 +413,7 @@ tbody tr.wrow:hover > td{background:#fdf5f1}
     <div class="wadock-head">
       <span class="wadock-title">📲 WhatsApp</span>
       <div class="wadock-btns">
+        <button id="waTpl" title="Editar plantillas de mensajes">✏️</button>
         <button id="waWide" title="Ensanchar / reducir">⤢</button>
         <button id="waClear" title="Vaciar lista">🗑️</button>
         <button id="waHide" title="Ocultar">✕</button>
@@ -443,7 +445,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.37.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.38.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -499,6 +501,8 @@ const DEFAULT_WORKERS = [
 ];
 
 const WA_TEMPLATES = {
+recordatorio:`¡Hola {nombre}! Te recordamos tu cita en {negocio} el {fecha} a las {hora} para tu servicio de {servicio}.{abono} ¡Te esperamos!`,
+reactivar:`¡Hola {nombre}! Te extrañamos en {negocio}. Tenemos cupos disponibles esta semana, ¿te gustaría agendar tu próxima cita?`,
 unas:`💅🏻✨ En Leidy Madrid Studio tenemos el servicio ideal para ti ✨💅🏻
 Conoce nuestras opciones de uñas según tu estilo y necesidad:
 
@@ -573,6 +577,7 @@ function load(){
   // migraciones suaves
   if(!DB.settings) DB.settings = defaultData().settings;
   if(!DB.settings.waTemplates) DB.settings.waTemplates = Object.assign({},WA_TEMPLATES);
+  ['recordatorio','reactivar','unas','pestanas','cejas'].forEach(k=>{ if(!DB.settings.waTemplates[k]) DB.settings.waTemplates[k]=WA_TEMPLATES[k]; });
   const sd=defaultData().settings;
   ["monthlyGoal","updateUrl","syncUrl","lapseDays"].forEach(k=>{ if(DB.settings[k]===undefined) DB.settings[k]=sd[k]; });
   if(!DB.gastos) DB.gastos=[];
@@ -1039,14 +1044,28 @@ function renderRemind(list, hostId, emptyMsg){
   }).join('')}</div>`;
   host.querySelectorAll('[data-remind]').forEach(b=>b.onclick=()=>sendReminder(DB.appointments.find(x=>x.id===b.dataset.remind)));
 }
+/* Rellena una plantilla de mensaje: reemplaza {variable} y limpia las que sobren. */
+function fillTemplate(key, vars){
+  let t=(DB.settings.waTemplates&&DB.settings.waTemplates[key])||WA_TEMPLATES[key]||'';
+  Object.keys(vars||{}).forEach(k=>{ t=t.split('{'+k+'}').join(vars[k]==null?'':String(vars[k])); });
+  t=t.replace(/\{[a-zA-Z]+\}/g,'');
+  return t.replace(/[ \t]{2,}/g,' ').trim();
+}
 function sendReminder(a){
   if(!a) return;
   const fecha=new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
-  const msg=`¡Hola ${a.nombre}! Te recordamos tu cita en ${DB.settings.businessName} el ${fecha} a las ${a.hora} para tu servicio de ${a.servicio}.`+(a.abono?` (abono registrado: ${COP(a.abonoValor)})`:``)+` ¡Te esperamos!`;
+  const msg=fillTemplate('recordatorio',{nombre:a.nombre, negocio:DB.settings.businessName, fecha, hora:a.hora, servicio:a.servicio, abono:a.abono?` (abono registrado: ${COP(a.abonoValor)})`:''});
   waGo(a.nombre, a.telefono, msg);
 }
 /* ===== Columna lateral de WhatsApp (dock) ===== */
-let WA_QUEUE=[], WA_WIN=null;
+let WA_QUEUE=[], WA_WIN=null, WA_VIEW='queue';
+const WA_TPL_META=[
+  {k:'recordatorio', label:'🔔 Recordatorio de cita', hint:'{nombre} {fecha} {hora} {servicio} {abono} {negocio}'},
+  {k:'reactivar',    label:'💗 Reactivar clienta (no ha vuelto)', hint:'{nombre} {negocio}'},
+  {k:'unas',         label:'💅 Catálogo: Uñas', hint:'{nombre} {negocio}'},
+  {k:'pestanas',     label:'👁️ Catálogo: Pestañas', hint:'{nombre} {negocio}'},
+  {k:'cejas',        label:'✨ Catálogo: Cejas', hint:'{nombre} {negocio}'}
+];
 function waMethod(){ try{ return localStorage.getItem('LMS_waMethod')||'web'; }catch(e){ return 'web'; } }
 function waSetMethod(v){ try{ localStorage.setItem('LMS_waMethod',v); }catch(e){} }
 function waAutoPref(){ try{ return localStorage.getItem('LMS_waAuto')!=='0'; }catch(e){ return true; } }
@@ -1084,9 +1103,30 @@ function updateWaLauncher(){
   l.style.display = d.classList.contains('open') ? 'none' : 'flex';
   const b=l.querySelector('.wa-badge'); if(b){ b.textContent=WA_QUEUE.length||''; b.style.display=WA_QUEUE.length?'flex':'none'; }
 }
+function renderWaTemplates(body){
+  const t=DB.settings.waTemplates||{};
+  body.innerHTML=`<div style="margin-bottom:10px"><button class="btn btn-ghost btn-sm" id="waBackQueue">← Volver a mensajes</button></div>
+    <p class="page-sub" style="margin:0 0 12px;font-size:12px">Edita el texto de cada mensaje. Lo que va entre <strong>{llaves}</strong> se rellena solo (nombre, fecha, etc.).</p>
+    ${WA_TPL_META.map(mt=>`<div class="field" style="margin-bottom:14px">
+      <label class="lab">${mt.label}</label>
+      ${mt.hint?`<div style="font-size:10.5px;color:var(--muted);margin-bottom:4px">Variables: ${esc(mt.hint)}</div>`:''}
+      <textarea class="wa-tpl" data-k="${mt.k}" rows="5" style="width:100%;font-family:inherit;font-size:13px;padding:9px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--cream);resize:vertical">${esc(t[mt.k]||WA_TEMPLATES[mt.k]||'')}</textarea>
+    </div>`).join('')}
+    <button class="btn btn-rose" id="waTplSave" style="width:100%;justify-content:center">💾 Guardar plantillas</button>
+    <button class="btn btn-ghost btn-sm" id="waTplReset" style="width:100%;justify-content:center;margin-top:8px">↺ Restaurar textos originales</button>`;
+  body.querySelector('#waBackQueue').onclick=()=>{ WA_VIEW='queue'; renderWaDock(); };
+  body.querySelector('#waTplSave').onclick=()=>{
+    if(!DB.settings.waTemplates) DB.settings.waTemplates={};
+    body.querySelectorAll('.wa-tpl').forEach(ta=>{ DB.settings.waTemplates[ta.dataset.k]=ta.value; });
+    save(); logAct('ajustes','Editó plantillas de WhatsApp',''); toast('Plantillas guardadas ✓','ok');
+  };
+  body.querySelector('#waTplReset').onclick=()=>{ confirmDelete('¿Restaurar los textos originales de TODAS las plantillas?',()=>{ WA_TPL_META.forEach(mt=>{ DB.settings.waTemplates[mt.k]=WA_TEMPLATES[mt.k]; }); save(); renderWaTemplates(body); toast('Plantillas restauradas','ok'); }); };
+}
 function renderWaDock(){
   const body=document.getElementById('waDockBody'); if(!body){ return; }
-  if(!WA_QUEUE.length){ body.innerHTML=`<div class="empty" style="padding:30px 16px"><span class="big">📲</span>Toca el botón <strong>WhatsApp</strong> de una cita o clienta para preparar aquí el mensaje.</div>`; updateWaLauncher(); return; }
+  const tplBtn=document.getElementById('waTpl'); if(tplBtn) tplBtn.classList.toggle('on', WA_VIEW==='templates');
+  if(WA_VIEW==='templates'){ renderWaTemplates(body); updateWaLauncher(); return; }
+  if(!WA_QUEUE.length){ body.innerHTML=`<div class="empty" style="padding:30px 16px"><span class="big">📲</span>Toca el botón <strong>WhatsApp</strong> de una cita o clienta para preparar aquí el mensaje.<br><br>Toca <strong>✏️</strong> arriba para editar las plantillas.</div>`; updateWaLauncher(); return; }
   body.innerHTML=WA_QUEUE.map(w=>`<div class="wa-item" data-id="${w.id}">
     <div class="wa-item-top"><strong>${esc(w.nombre)||'(sin nombre)'}</strong>${w.tel?`<span class="wa-tel">${esc(w.tel)}</span>`:'<span class="wa-tel" style="color:#c15b5b">⚠️ sin teléfono</span>'}</div>
     <textarea class="wa-msg" rows="4">${esc(w.msg)}</textarea>
@@ -1117,7 +1157,8 @@ function setupWaDock(){
   const L=document.getElementById('waLauncher'); if(L) L.onclick=()=>{ waOpenDock(); renderWaDock(); };
   const hide=document.getElementById('waHide'); if(hide) hide.onclick=()=>waHideDock();
   const wide=document.getElementById('waWide'); if(wide) wide.onclick=()=>{ const d=document.getElementById('waDock'); if(d) d.classList.toggle('wide'); };
-  const clr=document.getElementById('waClear'); if(clr) clr.onclick=()=>{ WA_QUEUE=[]; renderWaDock(); };
+  const clr=document.getElementById('waClear'); if(clr) clr.onclick=()=>{ if(WA_VIEW==='templates') return; WA_QUEUE=[]; renderWaDock(); };
+  const tpl=document.getElementById('waTpl'); if(tpl) tpl.onclick=()=>{ WA_VIEW = WA_VIEW==='templates'?'queue':'templates'; renderWaDock(); };
   const seg=document.getElementById('waMethodSeg');
   if(seg) seg.querySelectorAll('[data-wm]').forEach(b=>b.onclick=()=>{ waSetMethod(b.dataset.wm); waRefreshControls(); });
   const chk=document.getElementById('waAuto'); if(chk) chk.onchange=()=>{ waSetAuto(chk.checked); waRefreshControls(); };
@@ -1540,11 +1581,7 @@ function renderUpcoming(){
     confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
       DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:''); renderAgenda(document.getElementById('main')); toast("Cita eliminada"); });
   });
-  host.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>{
-    const a=DB.appointments.find(x=>x.id===b.dataset.wa);
-    const msg=`¡Hola ${a.nombre}! Te recordamos tu cita en ${DB.settings.businessName} el ${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})} a las ${a.hora} para tu servicio de ${a.servicio}. ¡Te esperamos!`;
-    waGo(a.nombre, a.telefono, msg);
-  });
+  host.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>sendReminder(DB.appointments.find(x=>x.id===b.dataset.wa)));
 }
 function openDay(iso){
   const evs=DB.appointments.filter(a=>a.fecha===iso).sort((a,b)=>(a.hora||"").localeCompare(b.hora||""));
@@ -2418,7 +2455,7 @@ function openClient(name){
 }
 function reactivar(name){
   const c=clientByName(name); const tel=(c&&c.tel||"");
-  const msg=`¡Hola ${name}! Te extrañamos en ${DB.settings.businessName}. Tenemos cupos disponibles esta semana, ¿te gustaría agendar tu próxima cita?`;
+  const msg=fillTemplate('reactivar',{nombre:name, negocio:DB.settings.businessName});
   waGo(name, tel, msg);
 }
 function openClientForm(editId){
