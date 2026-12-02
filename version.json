@@ -1,5 +1,5 @@
 {
-  "version": "1.39.0",
+  "version": "1.40.0",
   "date": "2026-12-01",
-  "notes": "Al guardar una cita aparece un aviso Sí/No para enviar mensaje de confirmación por WhatsApp con los datos de la cita. La plantilla de confirmación es editable en el panel de WhatsApp."
+  "notes": "Nueva sección 'Retoques pendientes': clientas de uñas semi/acrílicas/press on/pestañas con 15+ días desde su cita y sin cita nueva, con botón para enviar el recordatorio de retoque (plantilla editable)."
 }

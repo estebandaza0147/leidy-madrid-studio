@@ -445,7 +445,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.39.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.40.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -509,6 +509,9 @@ confirmacion:`¡Hola {nombre}! ✅ Tu cita en {negocio} quedó agendada:
 ¡Te esperamos! Si necesitas cambiar algo, escríbenos. 💕`,
 recordatorio:`¡Hola {nombre}! Te recordamos tu cita en {negocio} el {fecha} a las {hora} para tu servicio de {servicio}.{abono} ¡Te esperamos!`,
 reactivar:`¡Hola {nombre}! Te extrañamos en {negocio}. Tenemos cupos disponibles esta semana, ¿te gustaría agendar tu próxima cita?`,
+retoque:`Hola {nombre}, buen día! 🤩 espero estés muy bien ✨
+Te escribo para recordarte que ya se aproxima la fecha ideal para tu retoque.💅🏻
+Si deseas agendar tu cita, estaré encantada de atenderte. Déjame un mensajito y acordamos fecha y hora 🫶🏻 feliz día`,
 unas:`💅🏻✨ En Leidy Madrid Studio tenemos el servicio ideal para ti ✨💅🏻
 Conoce nuestras opciones de uñas según tu estilo y necesidad:
 
@@ -583,7 +586,7 @@ function load(){
   // migraciones suaves
   if(!DB.settings) DB.settings = defaultData().settings;
   if(!DB.settings.waTemplates) DB.settings.waTemplates = Object.assign({},WA_TEMPLATES);
-  ['confirmacion','recordatorio','reactivar','unas','pestanas','cejas'].forEach(k=>{ if(!DB.settings.waTemplates[k]) DB.settings.waTemplates[k]=WA_TEMPLATES[k]; });
+  ['confirmacion','recordatorio','reactivar','retoque','unas','pestanas','cejas'].forEach(k=>{ if(!DB.settings.waTemplates[k]) DB.settings.waTemplates[k]=WA_TEMPLATES[k]; });
   const sd=defaultData().settings;
   ["monthlyGoal","updateUrl","syncUrl","lapseDays"].forEach(k=>{ if(DB.settings[k]===undefined) DB.settings[k]=sd[k]; });
   if(!DB.gastos) DB.gastos=[];
@@ -879,6 +882,7 @@ function renderInicio(m){
   const tmrw=localISO(new Date(Date.now()+86400000));
   const citasManana=DB.appointments.filter(a=>a.fecha===tmrw).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
   const citasHoyOrd=DB.appointments.filter(a=>a.fecha===todayISO()).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
+  const retoques=retoqueClients();
   m.innerHTML = `
   <div class="view">
     <div class="eyebrow">${saludo}</div>
@@ -939,6 +943,15 @@ function renderInicio(m){
       </div>
     </div>
 
+    <div class="card pad section-gap">
+      <div class="row-between" style="flex-wrap:wrap;gap:6px">
+        <h2 style="font-size:20px">💅 Retoques pendientes <span class="pill-count">${retoques.length}</span></h2>
+        <span class="eyebrow">semi · acrílicas · press on · pestañas · 15+ días</span>
+      </div>
+      <p class="page-sub" style="margin:4px 0 0">Clientas que hace 15 días o más se hicieron estos servicios y aún no tienen cita. Envíales su recordatorio de retoque.</p>
+      <div id="retoqueList" style="margin-top:12px"></div>
+    </div>
+
     <div style="text-align:center;margin-top:28px;color:var(--muted);font-size:12.5px">
       <div id="syncStatus" style="margin-bottom:6px"></div>
       ${esc(DB.settings.businessName)} · versión ${APP_VERSION}
@@ -956,6 +969,7 @@ function renderInicio(m){
   renderTodayCitas();
   renderRemind(citasHoyOrd, 'remindHoy', 'No hay citas para hoy.');
   renderRemind(citasManana, 'remindTable', 'No hay citas para mañana.');
+  renderRetoques(retoques);
   renderUpdBanner();
 }
 /* Ventana de detalles de los ingresos del día: qué se hizo, cuánto abonó cada
@@ -1078,12 +1092,61 @@ function askSendConfirm(a){
     [{label:"✅ Sí, enviar",cls:"btn-rose",id:"sc_yes"},{label:"No, gracias",cls:"btn-ghost",id:"sc_no"}],
     ()=>{ q('#sc_no').onclick=closeModal; q('#sc_yes').onclick=()=>{ closeModal(); sendConfirmacion(a); }; });
 }
+/* ===== Retoques pendientes (uñas semi/acrílicas/press on, pestañas ~15 días) ===== */
+const RETOQUE_KEYS=['semi','acril','press','pestañ','pestan','polygel','rubber','ruber','diping','dipping'];
+function needsRetoque(servicio){ const s=(servicio||'').toLowerCase(); return RETOQUE_KEYS.some(k=>s.includes(k)); }
+let RETOQUE_LIST=[];
+function retoqueClients(){
+  const today=todayISO();
+  const futuros=new Set(DB.appointments.filter(a=>(a.fecha||'')>=today).map(a=>(a.nombre||'').trim().toLowerCase()));
+  const latest={};
+  DB.serviceLog.forEach(r=>{
+    if(isImported(r) || !r.date || !needsRetoque(r.servicio)) return;
+    const key=(r.cliente||'').trim().toLowerCase(); if(!key) return;
+    if(!latest[key] || r.date>latest[key].date){
+      latest[key]={ name:r.cliente, tel:(r.celular||((clientByName(r.cliente)||{}).tel)||''), servicio:r.servicio, worker:r.quienRealiza, date:r.date };
+    }
+  });
+  const out=[];
+  Object.keys(latest).forEach(k=>{
+    if(futuros.has(k)) return;                 // ya tiene cita agendada → no molestar
+    const x=latest[k], d=daysSince(x.date);
+    if(d>=15 && d<=90){ x.dias=d; out.push(x); }
+  });
+  out.sort((a,b)=>b.dias-a.dias);              // más atrasados primero
+  return out;
+}
+function renderRetoques(list){
+  const host=document.getElementById('retoqueList'); if(!host) return;
+  RETOQUE_LIST=list;
+  if(!list.length){ host.innerHTML=`<div class="empty"><span class="big">✨</span>No hay retoques pendientes por ahora.</div>`; return; }
+  host.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px">${list.map((x,i)=>{
+    const hex=workerHex(x.worker);
+    const f=new Date(x.date+'T00:00').toLocaleDateString('es-CO',{day:'numeric',month:'long',year:'numeric'});
+    return `<div class="rem-card" style="border-left-color:${hex};background:${hex}12">
+      <div class="rem-top"><span class="rem-time">💅 Hace ${x.dias} días</span></div>
+      <div class="rem-name">${esc(x.name)}</div>
+      <div class="rem-sub">${esc(x.servicio)}${x.worker?` · <strong>${esc(x.worker)}</strong>`:''}</div>
+      ${x.tel?`<div class="rem-phone">📞 ${esc(x.tel)}</div>`:'<div class="rem-phone" style="color:#c15b5b">⚠️ sin teléfono</div>'}
+      <div class="rem-phone">🗓️ Última cita: ${f}</div>
+      <div class="rem-foot"><button class="btn btn-rose btn-sm" data-ri="${i}" style="width:100%;justify-content:center">📲 Enviar retoque</button></div>
+    </div>`;
+  }).join('')}</div>`;
+  host.querySelectorAll('[data-ri]').forEach(b=>b.onclick=()=>{ const x=RETOQUE_LIST[+b.dataset.ri]; if(x) sendRetoque(x); });
+}
+function sendRetoque(x){
+  const fecha=new Date(x.date+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
+  const nombre=(x.name||'').trim().split(' ')[0];
+  const msg=fillTemplate('retoque',{nombre, negocio:DB.settings.businessName, servicio:x.servicio, fecha, dias:x.dias});
+  waGo(x.name, x.tel, msg);
+}
 /* ===== Columna lateral de WhatsApp (dock) ===== */
 let WA_QUEUE=[], WA_WIN=null, WA_VIEW='queue';
 const WA_TPL_META=[
   {k:'confirmacion', label:'✅ Confirmación al agendar', hint:'{nombre} {fecha} {hora} {horaFin} {servicio} {trabajadora} {valor} {abono} {negocio}'},
   {k:'recordatorio', label:'🔔 Recordatorio de cita', hint:'{nombre} {fecha} {hora} {servicio} {abono} {negocio}'},
   {k:'reactivar',    label:'💗 Reactivar clienta (no ha vuelto)', hint:'{nombre} {negocio}'},
+  {k:'retoque',      label:'💅 Retoque (uñas/pestañas ~15 días)', hint:'{nombre} {servicio} {fecha} {dias} {negocio}'},
   {k:'unas',         label:'💅 Catálogo: Uñas', hint:'{nombre} {negocio}'},
   {k:'pestanas',     label:'👁️ Catálogo: Pestañas', hint:'{nombre} {negocio}'},
   {k:'cejas',        label:'✨ Catálogo: Cejas', hint:'{nombre} {negocio}'}
