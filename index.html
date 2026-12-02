@@ -190,6 +190,10 @@ tbody tr:hover{background:#fdf5f1}
 tbody tr.wrow > td{background:var(--rcbg,transparent)}
 tbody tr.wrow > td:first-child{border-left:5px solid var(--rc,transparent)}
 tbody tr.wrow:hover > td{background:#fdf5f1}
+/* Fila de gasto: fondo rojo suave */
+tbody tr.gasto-row > td{background:#fdeeec;border-left-color:#e0a7a0}
+tbody tr.gasto-row > td:first-child{border-left:5px solid #d45b4e}
+tbody tr.gasto-row:hover > td{background:#fbe1dd}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600}
 .tag-ef{background:#eef7f0;color:#3c8c5e} .tag-tr{background:#eef3fb;color:#3d6bb0}
@@ -445,7 +449,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.47.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.48.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1758,6 +1762,7 @@ function openGasto(preFecha){
       logAct('crear','Registró gasto',`${concepto} · ${COP(valor)} · ${g.metodo}`);
       closeModal(); toast("Gasto guardado ✓","ok");
       if(VIEW==='inicio') refreshKpis();
+      if(VIEW==='registros') renderRegistros(document.getElementById('main'));
     };
   },"wide");
 }
@@ -2035,6 +2040,7 @@ function renderRegistros(m){
     const dr=DB.serviceLog.filter(r=>(r.date||'')===regDay);
     const dd=dineroDelDia(regDay, true);   // incluye abonos de reservas de ese día
     const ef=dd.ef, tr=dd.tr, total=dd.producido;
+    const gastoDia=DB.gastos.filter(g=>(g.fecha||'')===regDay).reduce((a,g)=>a+(+g.valor||0),0);
     const cierre=DB.cierres&&DB.cierres[regDay];
     const fechaBonita=new Date(regDay+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
     const estado = cierre
@@ -2053,14 +2059,18 @@ function renderRegistros(m){
         <div class="mini-stat"><span class="mini-lab">🏦 Transferencia</span><strong>${COP(tr)}</strong></div>
         <div class="mini-stat"><span class="mini-lab">💵 Abono efectivo</span><strong>${COP(dd.abonosEf)}</strong></div>
         <div class="mini-stat"><span class="mini-lab">🏦 Abono transfer.</span><strong>${COP(dd.abonosTr)}</strong></div>
+        <div class="mini-stat" style="border-color:#f1c9c4;background:#fdeeec"><span class="mini-lab" style="color:#c15b5b">🧾 Gastos</span><strong style="color:#c15b5b">− ${COP(gastoDia)}</strong></div>
+        <div class="mini-stat" style="border-color:#bfe3cb;background:#eef9f1"><span class="mini-lab" style="color:#2f7a4f">✅ Neto (recibido − gastos)</span><strong style="color:#2f7a4f">${COP(dd.ingresos-gastoDia)}</strong></div>
       </div>
-      <p class="page-sub" style="margin:10px 0 0;font-size:12px"><strong>Producido</strong>: valor de los servicios de este día. · <strong>Recibido</strong>: dinero que entró este día (incluye abonos de servicios y de <span style="color:#c15b5b;font-weight:700">RESERVAS</span> hechas este día). Los abonos de otra fecha NO se cuentan aquí.</p>
+      <p class="page-sub" style="margin:10px 0 0;font-size:12px"><strong>Recibido</strong>: dinero que entró este día (incluye abonos de servicios y <span style="color:#c15b5b;font-weight:700">RESERVAS</span>). · <strong style="color:#c15b5b">Gastos</strong>: lo que salió este día. · <strong style="color:#2f7a4f">Neto</strong> = recibido − gastos.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-rose" id="rg_cierre">🧾 ${cierre?'Ver / rehacer cierre':'Hacer cierre de día'}</button>
+        <button class="btn btn-ghost" id="rg_gasto" style="color:#c15b5b">🧾 Agregar gasto</button>
         <button class="btn btn-ghost" id="rg_dayClose">Quitar filtro de día</button>
       </div>
     </div>`;
     document.getElementById('rg_cierre').onclick=()=>openCierre(regDay);
+    document.getElementById('rg_gasto').onclick=()=>openGasto(regDay);
     document.getElementById('rg_dayClose').onclick=()=>{ regDay=''; renderRegistros(m); };
   }
   drawReg();
@@ -2069,14 +2079,19 @@ function renderRegistros(m){
     if(s.value){ const f=s.value.toLowerCase(); base=base.filter(r=>((r.cliente||'')+' '+(r.servicio||'')+' '+(r.quienRealiza||'')+' '+(r.celular||'')).toLowerCase().includes(f)); }
     base.sort((a,b)=>((b.date||'')+(b.ts||0)).localeCompare((a.date||'')+(a.ts||0)));
     const host=document.getElementById('rg_list'); const rowsShown=base.slice(0,LIM);
-    // Reservas cuyo abono entró ese día (solo cuando se ve un día concreto)
-    let resRows=[];
+    // Reservas y gastos del día (solo cuando se ve un día concreto)
+    let resRows=[], gasRows=[];
     if(regDay){
       resRows=DB.appointments.filter(a=>a.abono && !a.atendida && (+a.abonoValor||0)>0 && (a.abonoFecha||a.fecha)===regDay);
-      if(s.value){ const f=s.value.toLowerCase(); resRows=resRows.filter(a=>((a.nombre||'')+' '+(a.servicio||'')+' '+(a.trabajadora||'')+' '+(a.telefono||'')).toLowerCase().includes(f)); }
+      gasRows=DB.gastos.filter(g=>(g.fecha||'')===regDay);
+      if(s.value){ const f=s.value.toLowerCase();
+        resRows=resRows.filter(a=>((a.nombre||'')+' '+(a.servicio||'')+' '+(a.trabajadora||'')+' '+(a.telefono||'')).toLowerCase().includes(f));
+        gasRows=gasRows.filter(g=>((g.nombre||'')+' '+(g.metodo||'')+' '+(g.nota||'')+' '+(g.tipo||'')).toLowerCase().includes(f));
+      }
     }
-    const cnt=document.getElementById('rg_count'); if(cnt) cnt.textContent=(base.length+resRows.length)+' registro(s)'+(resRows.length?` · ${resRows.length} reserva(s)`:'')+(base.length>LIM?` · mostrando ${LIM}`:'');
-    if(!rowsShown.length && !resRows.length){ host.innerHTML=`<div class="empty"><span class="big">📋</span>No hay registros que coincidan.</div>`; return; }
+    const gasTotal=gasRows.reduce((a,g)=>a+(+g.valor||0),0);
+    const cnt=document.getElementById('rg_count'); if(cnt) cnt.textContent=(base.length+resRows.length+gasRows.length)+' registro(s)'+(resRows.length?` · ${resRows.length} reserva(s)`:'')+(gasRows.length?` · ${gasRows.length} gasto(s)`:'')+(base.length>LIM?` · mostrando ${LIM}`:'');
+    if(!rowsShown.length && !resRows.length && !gasRows.length){ host.innerHTML=`<div class="empty"><span class="big">📋</span>No hay registros que coincidan.</div>`; return; }
     const svcHtml=rowsShown.map(r=>{
         const ab=+r.abono||0;
         const abFecha=r.abonoFecha||r.date;
@@ -2112,9 +2127,23 @@ function renderRegistros(m){
         <td class="num"><span style="color:var(--muted)">${COP(Math.max(0,(+a.valor||0)-ab))}</span></td>
         <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-editres="${a.id}">✏️</button></td>
       </tr>`;}).join("");
+    const gasHtml=gasRows.map(g=>`<tr class="gasto-row">
+        <td><span style="color:#c15b5b;font-size:10px;font-weight:800;letter-spacing:.5px">GASTO</span></td>
+        <td>${g.fecha||'—'}</td>
+        <td style="white-space:nowrap"><span style="color:var(--muted)">—</span></td>
+        <td><strong>${esc(g.nombre)}</strong><br><span style="font-size:11px;color:var(--muted)">${esc(g.tipo||'variable')}</span></td>
+        <td>${g.nota?esc(g.nota):'<span style="color:var(--muted)">—</span>'}</td>
+        <td>${metodoTag(g.metodo)}</td>
+        <td class="num"><strong style="color:#c15b5b">− ${COP(g.valor)}</strong></td>
+        <td><span style="color:var(--muted)">—</span></td>
+        <td class="num"><span style="color:var(--muted)">—</span></td>
+        <td class="num" style="white-space:nowrap"><button class="btn btn-danger btn-sm" data-delg2="${g.id}">✕</button></td>
+      </tr>`).join("");
+    const gasFoot = gasRows.length ? `<tr class="gasto-row"><td colspan="6" style="text-align:right;font-weight:700;color:#c15b5b">Total gastos del día →</td><td class="num"><strong style="color:#c15b5b">− ${COP(gasTotal)}</strong></td><td></td><td></td><td></td></tr>` : '';
     host.innerHTML=`<div class="table-wrap"><table>
       <thead><tr><th>Tipo</th><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th><th>Abono</th><th class="num">A cobrar</th><th></th></tr></thead>
-      <tbody>${resHtml}${svcHtml}</tbody></table></div>`;
+      <tbody>${resHtml}${gasHtml}${gasFoot}${svcHtml}</tbody></table></div>`;
+    host.querySelectorAll('[data-delg2]').forEach(b=>b.onclick=()=>{ const g=DB.gastos.find(x=>x.id===b.dataset.delg2); confirmDelete(`¿Eliminar el gasto <strong>${esc(g?g.nombre:'')}</strong> (${COP(g?g.valor:0)})?`,()=>{ DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.delg2); save(); logAct('eliminar','Eliminó gasto',g?`${g.nombre} · ${COP(g.valor)}`:''); toast("Gasto eliminado"); renderRegistros(m); }); });
     host.querySelectorAll('[data-editres]').forEach(b=>b.onclick=()=>openEditAppointment(b.dataset.editres));
     host.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openEditRecord(b.dataset.edit));
     host.querySelectorAll('[data-delr]').forEach(b=>b.onclick=()=>{

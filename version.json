@@ -1,5 +1,5 @@
 {
-  "version": "1.47.1",
+  "version": "1.48.0",
   "date": "2026-12-02",
-  "notes": "El botón de Ajustes → Gastos carga los gastos fijos reales del Excel (arriendo, EPS, plataformas, Viviana…) con fechas en 2026."
+  "notes": "En Registros (ver un día) los gastos aparecen como filas con fondo rojo (GASTO), con su total, y el panel muestra Gastos y Neto (recibido − gastos). Botón para agregar gasto desde el día."
 }
