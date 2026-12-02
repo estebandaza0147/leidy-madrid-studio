@@ -1,5 +1,5 @@
 {
-  "version": "1.38.0",
+  "version": "1.39.0",
   "date": "2026-12-01",
-  "notes": "El panel de WhatsApp tiene un editor de plantillas (✏️): recordatorio, reactivar clienta y catálogos de uñas/pestañas/cejas, con variables {nombre}, {fecha}, {servicio}, etc."
+  "notes": "Al guardar una cita aparece un aviso Sí/No para enviar mensaje de confirmación por WhatsApp con los datos de la cita. La plantilla de confirmación es editable en el panel de WhatsApp."
 }

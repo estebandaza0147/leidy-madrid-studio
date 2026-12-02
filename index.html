@@ -445,7 +445,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.38.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.39.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -501,6 +501,12 @@ const DEFAULT_WORKERS = [
 ];
 
 const WA_TEMPLATES = {
+confirmacion:`¡Hola {nombre}! ✅ Tu cita en {negocio} quedó agendada:
+📅 {fecha}
+🕐 {hora} a {horaFin}
+💖 Servicio: {servicio}
+👩 Con: {trabajadora}{abono}
+¡Te esperamos! Si necesitas cambiar algo, escríbenos. 💕`,
 recordatorio:`¡Hola {nombre}! Te recordamos tu cita en {negocio} el {fecha} a las {hora} para tu servicio de {servicio}.{abono} ¡Te esperamos!`,
 reactivar:`¡Hola {nombre}! Te extrañamos en {negocio}. Tenemos cupos disponibles esta semana, ¿te gustaría agendar tu próxima cita?`,
 unas:`💅🏻✨ En Leidy Madrid Studio tenemos el servicio ideal para ti ✨💅🏻
@@ -577,7 +583,7 @@ function load(){
   // migraciones suaves
   if(!DB.settings) DB.settings = defaultData().settings;
   if(!DB.settings.waTemplates) DB.settings.waTemplates = Object.assign({},WA_TEMPLATES);
-  ['recordatorio','reactivar','unas','pestanas','cejas'].forEach(k=>{ if(!DB.settings.waTemplates[k]) DB.settings.waTemplates[k]=WA_TEMPLATES[k]; });
+  ['confirmacion','recordatorio','reactivar','unas','pestanas','cejas'].forEach(k=>{ if(!DB.settings.waTemplates[k]) DB.settings.waTemplates[k]=WA_TEMPLATES[k]; });
   const sd=defaultData().settings;
   ["monthlyGoal","updateUrl","syncUrl","lapseDays"].forEach(k=>{ if(DB.settings[k]===undefined) DB.settings[k]=sd[k]; });
   if(!DB.gastos) DB.gastos=[];
@@ -1057,9 +1063,25 @@ function sendReminder(a){
   const msg=fillTemplate('recordatorio',{nombre:a.nombre, negocio:DB.settings.businessName, fecha, hora:a.hora, servicio:a.servicio, abono:a.abono?` (abono registrado: ${COP(a.abonoValor)})`:''});
   waGo(a.nombre, a.telefono, msg);
 }
+/* Mensaje de confirmación con los datos de la cita recién agendada. */
+function sendConfirmacion(a){
+  if(!a) return;
+  const fecha=new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
+  const msg=fillTemplate('confirmacion',{nombre:a.nombre, negocio:DB.settings.businessName, fecha, hora:a.hora, horaFin:a.horaFin||'', servicio:a.servicio, trabajadora:a.trabajadora, valor:COP(a.valor||0), abono:a.abono?`\n💰 Abono recibido: ${COP(a.abonoValor)}`:''});
+  waGo(a.nombre, a.telefono, msg);
+}
+/* Aviso Sí/No para enviar la confirmación tras agendar. */
+function askSendConfirm(a){
+  openModal("¿Enviar confirmación?","📲",
+    `<p style="font-size:17px;line-height:1.5;text-align:center;margin:8px 0 4px">¿Deseas enviar el <strong>mensaje de confirmación</strong> por WhatsApp a <strong>${esc(a.nombre)}</strong> con los datos de la cita?</p>
+     <p class="page-sub" style="text-align:center;margin:0">${esc(a.servicio||'')} · ${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})} · ${esc(a.hora||'')}</p>`,
+    [{label:"✅ Sí, enviar",cls:"btn-rose",id:"sc_yes"},{label:"No, gracias",cls:"btn-ghost",id:"sc_no"}],
+    ()=>{ q('#sc_no').onclick=closeModal; q('#sc_yes').onclick=()=>{ closeModal(); sendConfirmacion(a); }; });
+}
 /* ===== Columna lateral de WhatsApp (dock) ===== */
 let WA_QUEUE=[], WA_WIN=null, WA_VIEW='queue';
 const WA_TPL_META=[
+  {k:'confirmacion', label:'✅ Confirmación al agendar', hint:'{nombre} {fecha} {hora} {horaFin} {servicio} {trabajadora} {valor} {abono} {negocio}'},
   {k:'recordatorio', label:'🔔 Recordatorio de cita', hint:'{nombre} {fecha} {hora} {servicio} {abono} {negocio}'},
   {k:'reactivar',    label:'💗 Reactivar clienta (no ha vuelto)', hint:'{nombre} {negocio}'},
   {k:'unas',         label:'💅 Catálogo: Uñas', hint:'{nombre} {negocio}'},
@@ -1437,6 +1459,7 @@ function openReservar(preFecha){
       pushAppointment(ap);
       if(VIEW==='agenda') renderAgenda(document.getElementById('main'));
       if(VIEW==='inicio') refreshKpis();
+      askSendConfirm(ap);
     };
   },"wide");
 }
