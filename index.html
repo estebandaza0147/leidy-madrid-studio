@@ -422,7 +422,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.35.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.36.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -846,6 +846,7 @@ function renderInicio(m){
   const pct=goal>0?Math.min(100,Math.round(monthIncome/goal*100)):0;
   const tmrw=localISO(new Date(Date.now()+86400000));
   const citasManana=DB.appointments.filter(a=>a.fecha===tmrw).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
+  const citasHoyOrd=DB.appointments.filter(a=>a.fecha===todayISO()).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
   m.innerHTML = `
   <div class="view">
     <div class="eyebrow">${saludo}</div>
@@ -889,12 +890,21 @@ function renderInicio(m){
       <div id="todayTable"></div>
     </div>
 
-    <div class="card pad section-gap">
-      <div class="row-between">
-        <h2 style="font-size:20px">🔔 Recordatorios · citas de mañana <span class="pill-count">${citasManana.length}</span></h2>
-        <span class="eyebrow">${new Date(tmrw+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})}</span>
+    <div class="grid section-gap" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px">
+      <div class="card pad">
+        <div class="row-between">
+          <h2 style="font-size:19px">🔔 Recordatorios · hoy <span class="pill-count">${citasHoyOrd.length}</span></h2>
+          <span class="eyebrow">${new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})}</span>
+        </div>
+        <div id="remindHoy"></div>
       </div>
-      <div id="remindTable"></div>
+      <div class="card pad">
+        <div class="row-between">
+          <h2 style="font-size:19px">🔔 Recordatorios · mañana <span class="pill-count">${citasManana.length}</span></h2>
+          <span class="eyebrow">${new Date(tmrw+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})}</span>
+        </div>
+        <div id="remindTable"></div>
+      </div>
     </div>
 
     <div style="text-align:center;margin-top:28px;color:var(--muted);font-size:12.5px">
@@ -912,7 +922,8 @@ function renderInicio(m){
   { const bd=document.getElementById('ingDetalles'); if(bd) bd.onclick=()=>openIngresosDetails(); }
   renderTodayTable();
   renderTodayCitas();
-  renderRemind(citasManana);
+  renderRemind(citasHoyOrd, 'remindHoy', 'No hay citas para hoy.');
+  renderRemind(citasManana, 'remindTable', 'No hay citas para mañana.');
   renderUpdBanner();
 }
 /* Ventana de detalles de los ingresos del día: qué se hizo, cuánto abonó cada
@@ -988,9 +999,9 @@ function renderTodayCitas(){
       DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.dc); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:''); refreshKpis(); toast("Cita eliminada"); });
   });
 }
-function renderRemind(list){
-  const host=document.getElementById('remindTable'); if(!host) return;
-  if(!list.length){ host.innerHTML=`<div class="empty"><span class="big">🌙</span>No hay citas para mañana.</div>`; return; }
+function renderRemind(list, hostId, emptyMsg){
+  const host=document.getElementById(hostId||'remindTable'); if(!host) return;
+  if(!list.length){ host.innerHTML=`<div class="empty"><span class="big">🌙</span>${emptyMsg||'No hay citas.'}</div>`; return; }
   host.innerHTML=`<div class="table-wrap"><table>
     <thead><tr><th>Hora</th><th>Clienta</th><th>Servicio</th><th>Trabajadora</th><th>Abono</th><th>Recordar</th></tr></thead>
     <tbody>${list.map(a=>`<tr${wrowAttr(WORKER_COLOR_HEX[appointmentColor(a)])}>
