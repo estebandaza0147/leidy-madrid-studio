@@ -1,5 +1,5 @@
 {
-  "version": "1.46.0",
+  "version": "1.47.0",
   "date": "2026-12-02",
-  "notes": "El botón superior ahora revisa la NUBE: si hay servicios o gastos que no están en este equipo, avisa y ofrece traerlos (nube → local). El envío local → nube es automático."
+  "notes": "El aviso de datos nuevos en la nube muestra el detalle (cliente, servicio, fecha, valor y de dónde). Ajustes → Gastos tiene botón para cargar una plantilla de gastos fijos comunes (fecha 2026, valor 0)."
 }

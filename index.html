@@ -445,7 +445,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.46.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.47.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -2434,12 +2434,24 @@ function settingsGastos(p){
           <td class="num"><button class="btn btn-danger btn-sm" data-gd="${g.id}">✕</button></td>
         </tr>`).join(''):`<tr><td colspan="6" style="color:var(--muted);padding:14px">Sin ${titulo.toLowerCase()}.</td></tr>`}</tbody></table></div>`;
   }
+  const PLANTILLA_FIJOS=['Arriendo del local','Servicios públicos (luz y agua)','Internet / teléfono','Nómina / sueldos','Insumos fijos','Publicidad','Software / aplicaciones'];
+  function cargarPlantillaFijos(){
+    const mesISO=todayISO().slice(0,7)+'-01';   // 1° del mes actual (2026)
+    const existentes=new Set(DB.gastos.filter(g=>g.tipo==='fijo').map(g=>(g.nombre||'').toLowerCase().trim()));
+    let añadidos=0;
+    PLANTILLA_FIJOS.forEach(n=>{ if(!existentes.has(n.toLowerCase())){ DB.gastos.push({id:uid(),tipo:'fijo',nombre:n,valor:0,metodo:DB.paymentTypes[0],fecha:mesISO,nota:'',ts:Date.now()}); añadidos++; } });
+    save(); logAct('crear','Cargó plantilla de gastos fijos',añadidos+' concepto(s)'); draw();
+    toast(añadidos?`${añadidos} gasto(s) fijo(s) agregados · ponles el valor`:"Ya tenías esos gastos fijos","ok");
+  }
   function draw(){
+    const hayFijos=DB.gastos.some(g=>g.tipo==='fijo');
     p.innerHTML=`<h2 style="font-size:19px">🧾 Gastos</h2>
       <p class="page-sub">Edita el concepto, valor, método, fecha o nota. Cada cambio se guarda y <strong>se sincroniza solo</strong> con la nube y el respaldo.</p>
+      ${!hayFijos?`<div class="color-preview" style="margin-bottom:12px"><div>¿No tienes tus gastos fijos aún? <strong>Carga una plantilla</strong> con los conceptos comunes y solo ponles el valor.</div><button class="btn btn-gold btn-sm" id="gPlantilla">📋 Cargar plantilla de gastos fijos</button></div>`:''}
       ${section('fijo','📌 Gastos fijos')}
       <div class="hr"></div>
       ${section('variable','🔄 Gastos variables')}`;
+    { const pl=p.querySelector('#gPlantilla'); if(pl) pl.onclick=cargarPlantillaFijos; }
     p.querySelectorAll('[data-addg]').forEach(b=>b.onclick=()=>{ DB.gastos.push({id:uid(),tipo:b.dataset.addg,nombre:'Nuevo gasto',valor:0,metodo:DB.paymentTypes[0],fecha:todayISO(),nota:'',ts:Date.now()}); save(); logAct('crear','Agregó gasto '+b.dataset.addg,''); draw(); });
     p.querySelectorAll('[data-gn]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gn); if(g){ g.nombre=i.value; save(); } });
     p.querySelectorAll('[data-gv]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gv); if(g){ g.valor=+i.value||0; save(); logAct('editar','Editó gasto',`${g.nombre}: ${COP(g.valor)}`); draw(); } });
@@ -3003,13 +3015,21 @@ async function checkCloudForLocal(){
   const nuevosGas=gas.filter(g=>g.nombre && !gexist.has(gkey(g)));
   const totalNuevos=nuevosSvc.length+nuevosGas.length;
   if(!totalNuevos){ toast("Este equipo ya está al día con la nube ✓","ok"); return; }
+  const LIMDET=100;
+  const detSvc = nuevosSvc.length ? `<h3 style="font-size:14px;margin:16px 0 6px">💅 Servicios nuevos <span class="page-sub" style="margin:0;font-weight:400">(desde Google Sheet)</span></h3>
+    <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Servicio</th><th class="num">Valor</th><th>Realiza</th></tr></thead>
+    <tbody>${nuevosSvc.slice(0,LIMDET).map(r=>`<tr><td style="white-space:nowrap">${esc(r.date)}</td><td><strong>${esc(r.cliente)}</strong>${r.celular?`<br><span style="font-size:11px;color:var(--muted)">${esc(r.celular)}</span>`:''}</td><td>${esc(r.servicio)}</td><td class="num">${COP(r.valor)}</td><td>${esc(r.quienRealiza||'—')}</td></tr>`).join('')}${nuevosSvc.length>LIMDET?`<tr><td colspan="5" style="color:var(--muted)">…y ${nuevosSvc.length-LIMDET} más</td></tr>`:''}</tbody></table></div>` : '';
+  const detGas = nuevosGas.length ? `<h3 style="font-size:14px;margin:16px 0 6px">🧾 Gastos nuevos <span class="page-sub" style="margin:0;font-weight:400">(desde hoja GASTOS)</span></h3>
+    <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Valor</th><th>Método</th><th>Tipo</th></tr></thead>
+    <tbody>${nuevosGas.slice(0,LIMDET).map(g=>`<tr><td style="white-space:nowrap">${esc(g.fecha)}</td><td><strong>${esc(g.nombre)}</strong></td><td class="num">${COP(g.valor)}</td><td>${metodoTag(g.metodo)}</td><td>${esc(g.tipo||'')}</td></tr>`).join('')}</tbody></table></div>` : '';
   openModal("☁️ Datos nuevos en la nube","☁️",
     `<p style="font-size:16px;text-align:center;margin:6px 0 10px">Se encontraron <strong>${totalNuevos}</strong> registro(s) en la nube que no están en este equipo:</p>
-     <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+     <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:6px">
        ${nuevosSvc.length?`<div class="mini-stat"><span class="mini-lab">Servicios</span><strong>${nuevosSvc.length}</strong></div>`:''}
        ${nuevosGas.length?`<div class="mini-stat"><span class="mini-lab">Gastos</span><strong>${nuevosGas.length}</strong></div>`:''}
      </div>
-     <p class="page-sub" style="text-align:center;margin-top:12px">¿Quieres traerlos a este equipo?</p>`,
+     ${detSvc}${detGas}
+     <p class="page-sub" style="text-align:center;margin-top:12px"><strong>¿Quieres traerlos a este equipo?</strong></p>`,
     [{label:"✅ Sí, traer a local",cls:"btn-rose",id:"cl_yes"},{label:"No, dejar así",cls:"btn-ghost",id:"cl_no"}],()=>{
       q('#cl_no').onclick=closeModal;
       q('#cl_yes').onclick=()=>{
@@ -3019,7 +3039,7 @@ async function checkCloudForLocal(){
         toast(`Traídos ✓ · ${nuevosSvc.length} servicio(s), ${nuevosGas.length} gasto(s)`,"ok");
         if(VIEW==='inicio') refreshKpis(); if(VIEW==='clientas') renderClientas(document.getElementById('main'));
       };
-    });
+    }, "wide");
 }
 function offerImportFromGoogle(){
   const n=DB.serviceLog.length;
