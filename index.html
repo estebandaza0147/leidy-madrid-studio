@@ -449,7 +449,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.48.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.48.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -894,7 +894,7 @@ function renderInicio(m){
   const dd=dineroDelDia(todayISO(), true);   // dinero recibido hoy (incluye abonos de reservas de hoy)
   const abonos=dd.abonos;              // abonos cuyo dinero entró hoy
   const efectivo=dd.ef, transfer=dd.tr;
-  const gastosHoy=DB.gastos.filter(g=>g.fecha===todayISO()).reduce((a,g)=>a+(+g.valor||0),0);
+  const gastosHoy=DB.gastos.filter(g=>g.fecha===todayISO() && g.tipo!=='fijo').reduce((a,g)=>a+(+g.valor||0),0);
   const citasHoy=DB.appointments.filter(a=>a.fecha===todayISO());
   const hora=new Date().getHours();
   const saludo = hora<12?"Buenos días":hora<19?"Buenas tardes":"Buenas noches";
@@ -925,7 +925,7 @@ function renderInicio(m){
       <div class="card kpi k3"><div class="lab">💵 En efectivo</div><div class="val">${COP(efectivo)}</div><div class="sub">recibido hoy</div></div>
       <div class="card kpi k5"><div class="lab">🏦 En transferencia</div><div class="val">${COP(transfer)}</div><div class="sub">recibido hoy</div></div>
       <div class="card kpi k4" id="kpiCitasHoy" style="cursor:pointer"><div class="lab">📅 Citas de hoy</div><div class="val">${citasHoy.length}</div><div class="sub">${citasHoy.length?'Toca para ver y contactar →':(citasHoy.filter(a=>!a.abono).length+' sin abono')}</div></div>
-      <div class="card kpi k2" id="kpiGastosHoy" style="cursor:pointer"><div class="lab">🧾 Gastos de hoy</div><div class="val" style="color:#c15b5b">${COP(gastosHoy)}</div><div class="sub">Toca para ver / agregar →</div></div>
+      <div class="card kpi k2" id="kpiGastosHoy" style="cursor:pointer"><div class="lab">🧾 Gastos variables</div><div class="val" style="color:#c15b5b">${COP(gastosHoy)}</div><div class="sub">de hoy · toca para ver / agregar →</div></div>
     </div>
 
     <div class="hero-cta">
@@ -1800,7 +1800,7 @@ function openGastosDia(iso){
 function openCierre(dateISO){
   const date=dateISO||todayISO();
   const tl=DB.serviceLog.filter(r=>r.date===date);
-  const gastosDia=DB.gastos.filter(g=>g.fecha===date);
+  const gastosDia=DB.gastos.filter(g=>g.fecha===date && g.tipo!=='fijo');   // solo variables se restan
   const dd=dineroDelDia(date, true);           // dinero recibido ese día (incluye abonos de reservas)
   const efectivo=dd.ef, transfer=dd.tr;
   const ingresos=dd.ingresos;                  // recibido = efectivo + transferencia
@@ -1844,7 +1844,7 @@ function openCierre(dateISO){
     ${Object.keys(byW).length?`<div class="table-wrap"><table><thead><tr><th>Trabajadora</th><th class="num">Servicios</th><th class="num">Producido</th><th class="num">Participación</th><th class="num">Le corresponde</th></tr></thead><tbody>${
       Object.entries(byW).map(([n,v])=>{const c=(workerByName(n)||{}).color;return `<tr><td><span class="worker-dot" style="background:${c?WORKER_COLOR_HEX[c]:'#ccc'}"></span>${esc(n)}</td><td class="num">${v.n}</td><td class="num">${COP(v.bruto)}</td><td class="num">${Math.round(v.p*100)}%</td><td class="num"><strong>${COP(v.part)}</strong></td></tr>`}).join("")
     }</tbody></table></div>`:`<div class="empty">Sin servicios registrados.</div>`}
-    <h3 style="margin:20px 0 10px;font-size:17px">🧾 Gastos del día <span style="color:#c15b5b">(${COP(gasto)})</span></h3>
+    <h3 style="margin:20px 0 10px;font-size:17px">🧾 Gastos variables del día <span style="color:#c15b5b">(${COP(gasto)})</span></h3>
     ${gastosDia.length?`<div class="table-wrap"><table><thead><tr><th>Concepto</th><th>Método</th><th class="num">Valor</th><th>Nota</th></tr></thead><tbody>${
       gastosDia.map(g=>`<tr><td><strong>${esc(g.nombre)}</strong></td><td>${metodoTag(g.metodo)}</td><td class="num"><strong style="color:#c15b5b">− ${COP(g.valor)}</strong></td><td>${g.nota?esc(g.nota):'<span style="color:var(--muted)">—</span>'}</td></tr>`).join('')
     }</tbody></table></div>`:`<div class="empty">Sin gastos este día.</div>`}
@@ -2040,7 +2040,7 @@ function renderRegistros(m){
     const dr=DB.serviceLog.filter(r=>(r.date||'')===regDay);
     const dd=dineroDelDia(regDay, true);   // incluye abonos de reservas de ese día
     const ef=dd.ef, tr=dd.tr, total=dd.producido;
-    const gastoDia=DB.gastos.filter(g=>(g.fecha||'')===regDay).reduce((a,g)=>a+(+g.valor||0),0);
+    const gastoDia=DB.gastos.filter(g=>(g.fecha||'')===regDay && g.tipo!=='fijo').reduce((a,g)=>a+(+g.valor||0),0);
     const cierre=DB.cierres&&DB.cierres[regDay];
     const fechaBonita=new Date(regDay+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
     const estado = cierre
@@ -2059,10 +2059,10 @@ function renderRegistros(m){
         <div class="mini-stat"><span class="mini-lab">🏦 Transferencia</span><strong>${COP(tr)}</strong></div>
         <div class="mini-stat"><span class="mini-lab">💵 Abono efectivo</span><strong>${COP(dd.abonosEf)}</strong></div>
         <div class="mini-stat"><span class="mini-lab">🏦 Abono transfer.</span><strong>${COP(dd.abonosTr)}</strong></div>
-        <div class="mini-stat" style="border-color:#f1c9c4;background:#fdeeec"><span class="mini-lab" style="color:#c15b5b">🧾 Gastos</span><strong style="color:#c15b5b">− ${COP(gastoDia)}</strong></div>
-        <div class="mini-stat" style="border-color:#bfe3cb;background:#eef9f1"><span class="mini-lab" style="color:#2f7a4f">✅ Neto (recibido − gastos)</span><strong style="color:#2f7a4f">${COP(dd.ingresos-gastoDia)}</strong></div>
+        <div class="mini-stat" style="border-color:#f1c9c4;background:#fdeeec"><span class="mini-lab" style="color:#c15b5b">🧾 Gastos variables</span><strong style="color:#c15b5b">− ${COP(gastoDia)}</strong></div>
+        <div class="mini-stat" style="border-color:#bfe3cb;background:#eef9f1"><span class="mini-lab" style="color:#2f7a4f">✅ Neto (recibido − gastos var.)</span><strong style="color:#2f7a4f">${COP(dd.ingresos-gastoDia)}</strong></div>
       </div>
-      <p class="page-sub" style="margin:10px 0 0;font-size:12px"><strong>Recibido</strong>: dinero que entró este día (incluye abonos de servicios y <span style="color:#c15b5b;font-weight:700">RESERVAS</span>). · <strong style="color:#c15b5b">Gastos</strong>: lo que salió este día. · <strong style="color:#2f7a4f">Neto</strong> = recibido − gastos.</p>
+      <p class="page-sub" style="margin:10px 0 0;font-size:12px"><strong>Recibido</strong>: dinero que entró este día (incluye abonos de servicios y <span style="color:#c15b5b;font-weight:700">RESERVAS</span>). · <strong style="color:#c15b5b">Gastos variables</strong>: lo que salió este día (los <strong>fijos</strong> no se restan aquí). · <strong style="color:#2f7a4f">Neto</strong> = recibido − gastos variables.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-rose" id="rg_cierre">🧾 ${cierre?'Ver / rehacer cierre':'Hacer cierre de día'}</button>
         <button class="btn btn-ghost" id="rg_gasto" style="color:#c15b5b">🧾 Agregar gasto</button>
@@ -2083,7 +2083,7 @@ function renderRegistros(m){
     let resRows=[], gasRows=[];
     if(regDay){
       resRows=DB.appointments.filter(a=>a.abono && !a.atendida && (+a.abonoValor||0)>0 && (a.abonoFecha||a.fecha)===regDay);
-      gasRows=DB.gastos.filter(g=>(g.fecha||'')===regDay);
+      gasRows=DB.gastos.filter(g=>(g.fecha||'')===regDay && g.tipo!=='fijo');
       if(s.value){ const f=s.value.toLowerCase();
         resRows=resRows.filter(a=>((a.nombre||'')+' '+(a.servicio||'')+' '+(a.trabajadora||'')+' '+(a.telefono||'')).toLowerCase().includes(f));
         gasRows=gasRows.filter(g=>((g.nombre||'')+' '+(g.metodo||'')+' '+(g.nota||'')+' '+(g.tipo||'')).toLowerCase().includes(f));

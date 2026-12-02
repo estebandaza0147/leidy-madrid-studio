@@ -1,5 +1,5 @@
 {
-  "version": "1.48.0",
+  "version": "1.48.1",
   "date": "2026-12-02",
-  "notes": "En Registros (ver un día) los gastos aparecen como filas con fondo rojo (GASTO), con su total, y el panel muestra Gastos y Neto (recibido − gastos). Botón para agregar gasto desde el día."
+  "notes": "Solo los gastos VARIABLES se restan y se muestran en el día (dashboard, registros y cierre). Los gastos fijos no se restan ni se muestran en el día por ahora."
 }
