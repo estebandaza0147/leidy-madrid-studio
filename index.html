@@ -461,7 +461,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.55.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.55.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -700,6 +700,8 @@ function priceOf(name){ const s=DB.services.find(x=>x.name===name); return s?s.p
 function durationOf(name){ const s=DB.services.find(x=>x.name===name); return s&&s.duration!=null?s.duration:(DEFAULT_DURATIONS[name]||60); }
 function addMinutes(hhmm, mins){ if(!hhmm) return ''; const p=hhmm.split(':'); let t=(+p[0])*60+(+p[1])+(+mins||0); t=((t%1440)+1440)%1440; return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'); }
 function fmtDur(m){ m=+m||0; const h=Math.floor(m/60), mm=m%60; return (h?h+'h':'')+(h&&mm?' ':'')+(mm?mm+'min':'')||'0min'; }
+/* Convierte "14:30" (hora militar) a "2:30 PM" para los mensajes a clientes. */
+function hora12(hhmm){ if(!hhmm) return ''; const p=String(hhmm).split(':'); let h=+p[0]; if(isNaN(h)) return String(hhmm); const mm=(p[1]!=null?p[1]:'00'); const ap=h<12?'AM':'PM'; let h12=h%12; if(h12===0) h12=12; return h12+':'+mm+' '+ap; }
 function horaRange(a){ const h=esc(a.hora||''); return a.horaFin?(h+' – '+esc(a.horaFin)):h; }
 /* Nota de la cita: línea pequeña para mostrar bajo el nombre en tablas/listas. */
 function notaLine(a){ return (a&&a.nota) ? `<br><span class="nota-mini">📝 ${esc(a.nota)}</span>` : ''; }
@@ -1142,6 +1144,9 @@ function renderRemind(list, hostId, emptyMsg){
 }
 /* Rellena una plantilla de mensaje: reemplaza {variable} y limpia las que sobren. */
 function fillTemplate(key, vars){
+  vars=Object.assign({}, vars);
+  if(vars.hora!=null)    vars.hora=hora12(vars.hora);       // hora normal AM/PM en los mensajes
+  if(vars.horaFin!=null) vars.horaFin=hora12(vars.horaFin);
   let t=(DB.settings.waTemplates&&DB.settings.waTemplates[key])||WA_TEMPLATES[key]||'';
   Object.keys(vars||{}).forEach(k=>{ t=t.split('{'+k+'}').join(vars[k]==null?'':String(vars[k])); });
   t=t.replace(/\{[a-zA-Z]+\}/g,'');
@@ -1164,7 +1169,7 @@ function sendConfirmacion(a){
 function askSendConfirm(a){
   openModal("¿Enviar confirmación?","📲",
     `<p style="font-size:17px;line-height:1.5;text-align:center;margin:8px 0 4px">¿Deseas enviar el <strong>mensaje de confirmación</strong> por WhatsApp a <strong>${esc(a.nombre)}</strong> con los datos de la cita?</p>
-     <p class="page-sub" style="text-align:center;margin:0">${esc(a.servicio||'')} · ${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})} · ${esc(a.hora||'')}</p>`,
+     <p class="page-sub" style="text-align:center;margin:0">${esc(a.servicio||'')} · ${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})} · ${esc(hora12(a.hora))}</p>`,
     [{label:"✅ Sí, enviar",cls:"btn-rose",id:"sc_yes"},{label:"No, gracias",cls:"btn-ghost",id:"sc_no"}],
     ()=>{ q('#sc_no').onclick=closeModal; q('#sc_yes').onclick=()=>{ closeModal(); sendConfirmacion(a); }; });
 }

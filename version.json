@@ -1,5 +1,5 @@
 {
-  "version": "1.55.0",
+  "version": "1.55.1",
   "date": "2026-12-16",
-  "notes": "Contabilidad correcta: la dueña (Leidy) ya no se cuenta como comisión/gasto. Nueva sección '💵 Ganancias del mes' (estado de resultados) con facturado, recibido en caja, por cobrar y cuánto le queda a Leidy. Los gastos fijos solo se descuentan en la vista mensual. El Excel de la nube queda alineado con esta lógica."
+  "notes": "Los mensajes de WhatsApp a clientes (confirmación, recordatorio) muestran la hora en formato normal AM/PM (ej. 2:30 PM) en vez de hora militar."
 }
