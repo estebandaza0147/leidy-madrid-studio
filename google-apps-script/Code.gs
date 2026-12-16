@@ -42,7 +42,8 @@ function doGet(e){
   if(action === 'pull') return responder(leerServicios(), cb);
   if(action === 'calendar') return responder(leerCitas(), cb);
   if(action === 'gastos') return responder(leerGastos(), cb);
-  return responder({ok:true, service:'Leidy Madrid Studio', version:'gastos-bloques-v3', time:new Date().toISOString(), pong:true}, cb);
+  if(action === 'diag') return responder({ok:true, diag: PropertiesService.getScriptProperties().getProperty('lastRebuild')||'(sin datos)'}, cb);
+  return responder({ok:true, service:'Leidy Madrid Studio', version:'gastos-bloques-v4', time:new Date().toISOString(), pong:true}, cb);
 }
 
 /* Lee las citas (eventos) ya existentes en el Google Calendar, para no perderlas.
@@ -269,6 +270,10 @@ function actualizarCita(a){
    El programa es la fuente de verdad (tiene todo el histórico que se trajo de aquí). */
 function reconstruir(records, gastos){
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  // Diagnóstico: guarda cuántos servicios y gastos llegaron en esta subida.
+  try{ PropertiesService.getScriptProperties().setProperty('lastRebuild', JSON.stringify({
+    t:new Date().toISOString(), records:(records||[]).length, gastos:(gastos||[]).length
+  })); }catch(e){}
   var byMonth = {};
   (records||[]).forEach(function(r){
     if(!r.date) return;

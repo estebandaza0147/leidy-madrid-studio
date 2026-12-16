@@ -460,7 +460,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.53.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.53.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -3002,8 +3002,10 @@ function rebuildCloud(){
 function subirNube(){
   if(!syncConfigured()){ toast("Falta el enlace de la nube. Ponlo en Ajustes → Nube.","err"); return; }
   if(!navigator.onLine){ toast("Sin internet. Se subirá cuando vuelva.","err"); return; }
-  toast("Subiendo a la nube… ⏳");
-  rebuildCloud().then(ok=>{ toast(ok?"Enviado a la nube ✓ · revisa el Excel en unos segundos":"No se pudo subir","ok"); });
+  const nServ=DB.serviceLog.length, nGas=(DB.gastos||[]).length;
+  const nGasDic=(DB.gastos||[]).filter(g=>String(g.fecha||'').startsWith(todayISO().slice(0,7))).length;
+  toast(`Subiendo… ${nServ} servicios · ${nGas} gastos (${nGasDic} de este mes) ⏳`);
+  rebuildCloud().then(ok=>{ toast(ok?`Enviado ✓ · ${nServ} servicios, ${nGas} gastos`:"No se pudo subir","ok"); });
   try{ autoBackup(false); }catch(e){}
 }
 /* Botón "Sincronizar datos": sube/ordena todo a la nube y hace los respaldos locales. */
