@@ -320,17 +320,18 @@ function reconstruir(records, gastos){
 /* Escribe un bloque de gastos (filas 8-36) en las columnas dadas, limpiando antes esas celdas.
    No toca la fila 37 (TOTAL) ni otras columnas. */
 function escribirBloqueGasto(sh, items, cNombre, cValor, cFecha){
-  var FIRST = 8, N = 29; // filas 8..36
-  var nom = [], val = [], fec = [];
+  var FIRST = 8, N = 29; // filas 8..36 (la 37 es TOTAL, no se toca)
+  var val = [], fec = [];
   for(var i=0;i<N;i++){
     var g = items[i];
-    nom.push([ g ? (g.nombre||'') : '' ]);
+    // NOMBRE está en celda combinada (Q:R / V:W) -> se escribe celda por celda en la esquina (permitido)
+    sh.getRange(FIRST+i, cNombre).setValue(g ? (g.nombre||'') : '');
     val.push([ g ? (Number(g.valor)||0) : '' ]);
     fec.push([ (g && g.fecha) ? g.fecha : '' ]);
   }
-  sh.getRange(FIRST, cNombre, N, 1).setValues(nom);
-  sh.getRange(FIRST, cValor,  N, 1).setValues(val);
-  sh.getRange(FIRST, cFecha,  N, 1).setValues(fec);
+  // VALOR y FECHA no están combinadas -> se escriben en bloque
+  sh.getRange(FIRST, cValor, N, 1).setValues(val);
+  sh.getRange(FIRST, cFecha, N, 1).setValues(fec);
 }
 
 function guardarLote(items){
