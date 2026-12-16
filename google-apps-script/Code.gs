@@ -128,29 +128,20 @@ function fmtFecha(v){
   return '';
 }
 
-/* Lee la hoja GASTOS (para que otro equipo pueda traerlos a local). */
+/* Lee los gastos de los bloques de cada mes (FIJOS: Q/S/T · VARIABLES: V/X/Y · filas 8-36). */
 function leerGastos(){
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sh = ss.getSheetByName('GASTOS');
   var out = [];
-  if(sh){
-    var max = sh.getLastRow();
-    if(max >= 2){
-      var vals = sh.getRange(2,1,max-1,6).getValues();
-      for(var i=0;i<vals.length;i++){
-        var r = vals[i];
-        if(r[1] === '' || r[1] == null) continue;
-        out.push({
-          fecha: (fmtFecha(r[0]) || String(r[0]||'')),
-          nombre: String(r[1]),
-          valor: Number(r[2])||0,
-          metodo: (r[3]==null?'':String(r[3])),
-          tipo: (r[4]==null?'':String(r[4])),
-          nota: (r[5]==null?'':String(r[5]))
-        });
-      }
+  MESES.forEach(function(mn){
+    var sh = ss.getSheetByName(mn); if(!sh) return;
+    var vals = sh.getRange(8, 1, 29, 25).getValues(); // filas 8-36, columnas A-Y
+    for(var i=0;i<vals.length;i++){
+      var fN = vals[i][16], fV = vals[i][18], fF = vals[i][19]; // Q(17), S(19), T(20)
+      if(fN !== '' && fN != null) out.push({ fecha:(fmtFecha(fF)||''), nombre:String(fN), valor:Number(fV)||0, metodo:'', tipo:'fijo', nota:'' });
+      var vN = vals[i][21], vV = vals[i][23], vF = vals[i][24]; // V(22), X(24), Y(25)
+      if(vN !== '' && vN != null) out.push({ fecha:(fmtFecha(vF)||''), nombre:String(vN), valor:Number(vV)||0, metodo:'', tipo:'variable', nota:'' });
     }
-  }
+  });
   return {ok:true, gastos: out};
 }
 
@@ -303,17 +294,43 @@ function reconstruir(records, gastos){
     });
     if(out.length){ sh.getRange(8,1,out.length,13).setValues(out); total += out.length; }
   }
-  // Hoja de GASTOS (si el programa la envía)
+  // GASTOS: se escriben en los bloques de cada mes (FIJOS: Q/S/T · VARIABLES: V/X/Y · filas 8-36).
+  // No se toca la fila 37 (TOTAL con fórmulas) ni la VISTA GENERAL.
   if(gastos){
-    var gsh = ss.getSheetByName('GASTOS');
-    if(!gsh){ gsh = ss.insertSheet('GASTOS'); }
-    gsh.clear();
-    gsh.getRange(1,1,1,6).setValues([['FECHA','CONCEPTO','VALOR','METODO','TIPO','NOTA']]);
-    var grows = (gastos||[]).slice().sort(function(a,b){ return String(a.fecha).localeCompare(String(b.fecha)); })
-      .map(function(g){ return [ g.fecha||'', g.nombre||'', Number(g.valor)||0, g.metodo||'', g.tipo||'', g.nota||'' ]; });
-    if(grows.length) gsh.getRange(2,1,grows.length,6).setValues(grows);
+    var gMes = {};
+    gastos.forEach(function(g){
+      if(!g.fecha) return;
+      var gd = new Date(g.fecha + 'T00:00:00'); if(isNaN(gd.getTime())) return;
+      var gm = MESES[gd.getMonth()];
+      var tp = (g.tipo === 'fijo') ? 'fijo' : 'variable';
+      gMes[gm] = gMes[gm] || {fijo:[], variable:[]};
+      gMes[gm][tp].push(g);
+    });
+    Object.keys(gMes).forEach(function(gm){
+      var gsh = ss.getSheetByName(gm);
+      if(!gsh){ gsh = ss.insertSheet(gm); encabezado(gsh); }
+      escribirBloqueGasto(gsh, gMes[gm].fijo,     17, 19, 20); // Q,S,T
+      escribirBloqueGasto(gsh, gMes[gm].variable, 22, 24, 25); // V,X,Y
+    });
   }
+  // Limpieza: elimina la pestaña suelta "GASTOS" de versiones anteriores (si existe).
+  var oldG = ss.getSheetByName('GASTOS'); if(oldG) ss.deleteSheet(oldG);
   return {ok:true, meses:meses.length, total:total};
+}
+/* Escribe un bloque de gastos (filas 8-36) en las columnas dadas, limpiando antes esas celdas.
+   No toca la fila 37 (TOTAL) ni otras columnas. */
+function escribirBloqueGasto(sh, items, cNombre, cValor, cFecha){
+  var FIRST = 8, N = 29; // filas 8..36
+  var nom = [], val = [], fec = [];
+  for(var i=0;i<N;i++){
+    var g = items[i];
+    nom.push([ g ? (g.nombre||'') : '' ]);
+    val.push([ g ? (Number(g.valor)||0) : '' ]);
+    fec.push([ (g && g.fecha) ? g.fecha : '' ]);
+  }
+  sh.getRange(FIRST, cNombre, N, 1).setValues(nom);
+  sh.getRange(FIRST, cValor,  N, 1).setValues(val);
+  sh.getRange(FIRST, cFecha,  N, 1).setValues(fec);
 }
 
 function guardarLote(items){

@@ -460,7 +460,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.51.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.52.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -562,6 +562,14 @@ Elige tu técnica favorita (hilo o cera):
 📲 Agenda tu cita y luce unas cejas perfectas.`
 };
 
+/* Gastos fijos reales (tomados del Excel), con fecha 2026. */
+const FIJOS_2026=[
+  {nombre:'ARRIENDO LOCAL',   valor:1600000, fecha:'2026-12-01'},
+  {nombre:'EPSMAS PREPAGADA', valor:800000,  fecha:'2026-12-01'},
+  {nombre:'EPS LEIDY',        valor:500000,  fecha:'2026-12-01'},
+  {nombre:'PUBLICIDAD',       valor:100000,  fecha:'2026-12-10'},
+  {nombre:'PAGO SARAH',       valor:550000,  fecha:'2026-12-01'}
+];
 function defaultData(){
   return {
     version:1,
@@ -608,6 +616,12 @@ function load(){
   if(!DB.clients) DB.clients=[];
   if(!DB.cierres) DB.cierres={};
   if(!DB.activity) DB.activity=[];
+  // Corrección única de gastos fijos con los valores reales del Excel (una sola vez por equipo)
+  if(!DB.settings._gastosFijos2026){
+    DB.gastos = (DB.gastos||[]).filter(g=>g.tipo!=='fijo');  // quita la plantilla vieja incorrecta
+    FIJOS_2026.forEach(f=>DB.gastos.push({id:uid(), tipo:'fijo', nombre:f.nombre, valor:f.valor, metodo:(DB.paymentTypes&&DB.paymentTypes[0])||'EFECTIVO', fecha:f.fecha, nota:'', ts:Date.now()}));
+    DB.settings._gastosFijos2026=true;
+  }
   (DB.services||[]).forEach(s=>{ if(s.duration==null) s.duration=DEFAULT_DURATIONS[s.name]||60; });
   save();
 }
@@ -2503,7 +2517,7 @@ function settingsGastos(p){
     const tot=items.reduce((a,g)=>a+(+g.valor||0),0);
     return `<div class="row-between" style="margin-top:6px;flex-wrap:wrap;gap:8px">
         <h2 style="font-size:18px">${titulo} <span class="pill-count">${items.length}</span></h2>
-        <div style="display:flex;gap:8px;align-items:center"><span class="page-sub" style="margin:0">Total: <strong>${COP(tot)}</strong></span><button class="btn btn-rose btn-sm" data-addg="${tipo}">＋ Agregar</button></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="page-sub" style="margin:0">Total: <strong>${COP(tot)}</strong></span>${tipo==='fijo'?`<button class="btn btn-ghost btn-sm" id="gReemplazaFijos">🔁 Reemplazar por los del Excel</button>`:''}<button class="btn btn-rose btn-sm" data-addg="${tipo}">＋ Agregar</button></div>
       </div>
       <div class="table-wrap" style="margin-top:8px"><table>
         <thead><tr><th>Concepto</th><th class="num">Valor</th><th>Método</th><th>Fecha</th><th>Nota</th><th></th></tr></thead>
@@ -2516,26 +2530,16 @@ function settingsGastos(p){
           <td class="num"><button class="btn btn-danger btn-sm" data-gd="${g.id}">✕</button></td>
         </tr>`).join(''):`<tr><td colspan="6" style="color:var(--muted);padding:14px">Sin ${titulo.toLowerCase()}.</td></tr>`}</tbody></table></div>`;
   }
-  /* Gastos fijos tomados del Excel (fechas convertidas a 2026). */
-  const PLANTILLA_FIJOS=[
-    {nombre:'ARRIENDO LOCAL', valor:1000000, fecha:'2026-12-01'},
-    {nombre:'EPS',            valor:800000,  fecha:'2026-12-01'},
-    {nombre:'PLATAFORMA',     valor:100000,  fecha:'2026-12-01'},
-    {nombre:'VIVIANA 5 días', valor:290000,  fecha:'2026-12-06'},
-    {nombre:'PLATAFORMAS',    valor:100000,  fecha:'2026-12-09'},
-    {nombre:'PLATAFORMAS',    valor:100000,  fecha:'2026-12-06'},
-    {nombre:'VIVIANA 5 días', valor:300000,  fecha:'2026-12-13'},
-    {nombre:'PLATAFORMAS',    valor:100000,  fecha:'2026-12-14'},
-    {nombre:'PLATAFORMAS',    valor:100000,  fecha:'2026-12-17'},
-    {nombre:'PLATAFORMA',     valor:100000,  fecha:'2026-12-21'},
-    {nombre:'PLATAFORMAS',    valor:60000,   fecha:'2026-12-25'},
-    {nombre:'PLATAFORMAS',    valor:60000,   fecha:'2026-12-30'},
-    {nombre:'VIVIANA 14 DIAS',valor:840000,  fecha:'2026-12-31'}
-  ];
   function cargarPlantillaFijos(){
-    PLANTILLA_FIJOS.forEach((x,idx)=>{ DB.gastos.push({id:uid(),tipo:'fijo',nombre:x.nombre,valor:x.valor,metodo:DB.paymentTypes[0],fecha:x.fecha,nota:'',ts:Date.now()+idx}); });
-    save(); logAct('crear','Cargó gastos fijos del Excel',PLANTILLA_FIJOS.length+' registros'); draw();
-    toast(`${PLANTILLA_FIJOS.length} gastos fijos cargados ✓`,"ok");
+    FIJOS_2026.forEach((x,idx)=>{ DB.gastos.push({id:uid(),tipo:'fijo',nombre:x.nombre,valor:x.valor,metodo:DB.paymentTypes[0],fecha:x.fecha,nota:'',ts:Date.now()+idx}); });
+    save(); logAct('crear','Cargó gastos fijos del Excel',FIJOS_2026.length+' registros'); draw();
+    toast(`${FIJOS_2026.length} gastos fijos cargados ✓`,"ok");
+  }
+  function reemplazarFijos(){
+    confirmDelete('¿Reemplazar TODOS los gastos fijos por los del Excel (Arriendo, EPS, Publicidad, Pago Sarah…)?',()=>{
+      DB.gastos=DB.gastos.filter(g=>g.tipo!=='fijo');
+      cargarPlantillaFijos();
+    });
   }
   function draw(){
     const hayFijos=DB.gastos.some(g=>g.tipo==='fijo');
@@ -2546,6 +2550,7 @@ function settingsGastos(p){
       <div class="hr"></div>
       ${section('variable','🔄 Gastos variables')}`;
     { const pl=p.querySelector('#gPlantilla'); if(pl) pl.onclick=cargarPlantillaFijos; }
+    { const rf=p.querySelector('#gReemplazaFijos'); if(rf) rf.onclick=reemplazarFijos; }
     p.querySelectorAll('[data-addg]').forEach(b=>b.onclick=()=>{ DB.gastos.push({id:uid(),tipo:b.dataset.addg,nombre:'Nuevo gasto',valor:0,metodo:DB.paymentTypes[0],fecha:todayISO(),nota:'',ts:Date.now()}); save(); logAct('crear','Agregó gasto '+b.dataset.addg,''); draw(); });
     p.querySelectorAll('[data-gn]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gn); if(g){ g.nombre=i.value; save(); } });
     p.querySelectorAll('[data-gv]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gv); if(g){ g.valor=+i.value||0; save(); logAct('editar','Editó gasto',`${g.nombre}: ${COP(g.valor)}`); draw(); } });
