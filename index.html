@@ -402,6 +402,7 @@ tbody tr.gasto-row:hover > td{background:#fbe1dd}
       <button data-view="agenda"><span class="ic">📅</span><span class="lbl">Agenda</span></button>
       <button data-view="clientas"><span class="ic">💗</span><span class="lbl">Clientas</span></button>
       <button data-view="stats"><span class="ic">📊</span><span class="lbl">Estadísticas</span></button>
+      <button data-view="ganancias"><span class="ic">💵</span><span class="lbl">Ganancias</span></button>
       <button data-view="registros"><span class="ic">📋</span><span class="lbl">Registros</span></button>
       <button data-view="supervisar"><span class="ic">🛡️</span><span class="lbl">Supervisar</span></button>
       <button data-view="ajustes"><span class="ic">⚙️</span><span class="lbl">Ajustes</span></button>
@@ -460,7 +461,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.54.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.55.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -509,7 +510,7 @@ const DEFAULT_SERVICES = [
 ].map(([name,price])=>({name,price,duration:DEFAULT_DURATIONS[name]||60}));
 
 const DEFAULT_WORKERS = [
-  {name:"LEIDY M", participation:1.0, color:"flamingo"},
+  {name:"LEIDY M", participation:1.0, color:"flamingo", owner:true},
   {name:"VALENTINA L", participation:0.5, color:"grape"},
   {name:"COLABORADORA 1", participation:0.6, color:"peacock"},
   {name:"ANNY VALENCIA", participation:0.5, color:"peacock"},
@@ -623,6 +624,11 @@ function load(){
     DB.settings._gastosFijos2026=true;
   }
   (DB.services||[]).forEach(s=>{ if(s.duration==null) s.duration=DEFAULT_DURATIONS[s.name]||60; });
+  // Marca a la DUEÑA (Leidy) para que su parte NO se cuente como comisión/gasto (una sola vez).
+  if(!DB.settings._ownerFlag){
+    (DB.workers||[]).forEach(w=>{ if(w.name==='LEIDY M') w.owner=true; });
+    DB.settings._ownerFlag=true;
+  }
   save();
 }
 function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){ toast("No se pudo guardar","err"); } }
@@ -685,6 +691,11 @@ WORKER_COLOR_DEFS.forEach(c=>{ WORKER_COLOR_HEX[c.key]=c.hex; WORKER_GCAL[c.key]
 const WORKER_COLORS = WORKER_COLOR_HEX; // compatibilidad
 function colorLabel(key){ const d=WORKER_COLOR_DEFS.find(c=>c.key===key); return d?d.label:(key||''); }
 function workerByName(n){ return DB.workers.find(w=>w.name===n); }
+function isOwner(w){ return !!(w && w.owner); }
+/* Participación que cuenta como COMISIÓN A PAGAR (gasto real hacia la empleada).
+   La DUEÑA no se paga comisión a sí misma: su parte es la ganancia del negocio, así que cuenta 0. */
+function commissionPart(w){ return (w && !w.owner) ? (+w.participation||0) : 0; }
+function commissionOf(r){ const w=workerByName(r&&r.quienRealiza); return Math.round((+(r&&r.valor)||0)*commissionPart(w)); }
 function priceOf(name){ const s=DB.services.find(x=>x.name===name); return s?s.price:0; }
 function durationOf(name){ const s=DB.services.find(x=>x.name===name); return s&&s.duration!=null?s.duration:(DEFAULT_DURATIONS[name]||60); }
 function addMinutes(hhmm, mins){ if(!hhmm) return ''; const p=hhmm.split(':'); let t=(+p[0])*60+(+p[1])+(+mins||0); t=((t%1440)+1440)%1440; return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'); }
@@ -786,6 +797,7 @@ function isAdmin(){ return !!(CURRENT && (CURRENT.rol==='admin' || CURRENT.rol==
 function applyRoleUI(){
   const admin=isAdmin(), sup=isSuperAdmin();
   document.querySelectorAll('#nav button[data-view="stats"]').forEach(b=>b.hidden=!admin);
+  document.querySelectorAll('#nav button[data-view="ganancias"]').forEach(b=>b.hidden=!admin);
   document.querySelectorAll('#nav button[data-view="registros"]').forEach(b=>b.hidden=!admin);
   document.querySelectorAll('#nav button[data-view="ajustes"]').forEach(b=>b.hidden=!admin);
   document.querySelectorAll('#nav button[data-view="supervisar"]').forEach(b=>b.hidden=!sup);
@@ -849,7 +861,7 @@ document.getElementById('nav').addEventListener('click',e=>{
   const b=e.target.closest('button[data-view]'); if(!b) return; setView(b.dataset.view);
 });
 function setView(v){
-  if((v==='stats'||v==='registros'||v==='ajustes') && !isAdmin()){ toast("Solo la administradora puede ver esta sección","err"); v='inicio'; }
+  if((v==='stats'||v==='ganancias'||v==='registros'||v==='ajustes') && !isAdmin()){ toast("Solo la administradora puede ver esta sección","err"); v='inicio'; }
   if(v==='supervisar' && !isSuperAdmin()){ toast("Solo el Super Admin puede supervisar","err"); v='inicio'; }
   VIEW=v;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
@@ -858,6 +870,7 @@ function setView(v){
   else if(v==='agenda') renderAgenda(m);
   else if(v==='clientas') renderClientas(m);
   else if(v==='stats') renderStats(m);
+  else if(v==='ganancias') renderGanancias(m);
   else if(v==='registros') renderRegistros(m);
   else if(v==='supervisar') renderSupervisar(m);
   else if(v==='ajustes') renderAjustes(m);
@@ -1886,8 +1899,8 @@ function openCierre(dateISO){
   // por trabajadora
   const byW={};
   tl.forEach(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
-    byW[r.quienRealiza]=byW[r.quienRealiza]||{n:0,bruto:0,part:0,p:part};
-    byW[r.quienRealiza].n++; byW[r.quienRealiza].bruto+=r.valor||0; byW[r.quienRealiza].part+=(r.valor||0)*part; });
+    byW[r.quienRealiza]=byW[r.quienRealiza]||{n:0,bruto:0,part:0,p:part,owner:isOwner(w)};
+    byW[r.quienRealiza].n++; byW[r.quienRealiza].bruto+=r.valor||0; byW[r.quienRealiza].part+=commissionOf(r); });
   // por servicio
   const byS={}; tl.forEach(r=>{ byS[r.servicio]=(byS[r.servicio]||0)+1; });
   const yaCerrado = DB.cierres && DB.cierres[date];
@@ -1913,7 +1926,7 @@ function openCierre(dateISO){
     <tbody>${abonosDetalle.map(x=>`<tr${wrowAttr(x.pend?'#C2A06B':'#8FB996')}><td>${esc(x.nombre)||'—'}</td><td>${esc(x.servicio)||'—'}</td><td>${metodoTag(x.tipo)}</td><td class="num"><strong>${COP(x.valor)}</strong></td><td>${x.paraFecha?new Date(x.paraFecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short'}):'—'}${x.pend?' <span class="tag" style="background:#fff3e0;color:#b8742a;font-size:10px">pendiente</span>':''}</td></tr>`).join('')}</tbody></table></div>`:''}
     <h3 style="margin:20px 0 10px;font-size:17px">Por trabajadora</h3>
     ${Object.keys(byW).length?`<div class="table-wrap"><table><thead><tr><th>Trabajadora</th><th class="num">Servicios</th><th class="num">Producido</th><th class="num">Participación</th><th class="num">Le corresponde</th></tr></thead><tbody>${
-      Object.entries(byW).map(([n,v])=>{const c=(workerByName(n)||{}).color;return `<tr><td><span class="worker-dot" style="background:${c?WORKER_COLOR_HEX[c]:'#ccc'}"></span>${esc(n)}</td><td class="num">${v.n}</td><td class="num">${COP(v.bruto)}</td><td class="num">${Math.round(v.p*100)}%</td><td class="num"><strong>${COP(v.part)}</strong></td></tr>`}).join("")
+      Object.entries(byW).map(([n,v])=>{const c=(workerByName(n)||{}).color;return `<tr><td><span class="worker-dot" style="background:${c?WORKER_COLOR_HEX[c]:'#ccc'}"></span>${esc(n)}${v.owner?' <span class="tag" style="background:#f3e8ff;color:#7a3fb0;font-size:10px">Dueña</span>':''}</td><td class="num">${v.n}</td><td class="num">${COP(v.bruto)}</td><td class="num">${v.owner?'—':Math.round(v.p*100)+'%'}</td><td class="num"><strong>${v.owner?'<span style="color:var(--muted)">—</span>':COP(v.part)}</strong></td></tr>`}).join("")
     }</tbody></table></div>`:`<div class="empty">Sin servicios registrados.</div>`}
     <h3 style="margin:20px 0 10px;font-size:17px">🧾 Gastos variables del día <span style="color:#c15b5b">(${COP(gasto)})</span></h3>
     ${gastosDia.length?`<div class="table-wrap"><table><thead><tr><th>Concepto</th><th>Método</th><th class="num">Valor</th><th>Nota</th></tr></thead><tbody>${
@@ -1972,7 +1985,7 @@ function renderStats(m){
   const rows=statFilter();
   const totalIngreso=rows.reduce((a,r)=>a+(r.valor||0),0);
   const nSvc=rows.length, ticket=nSvc?totalIngreso/nSvc:0;
-  const comision=rows.reduce((a,r)=>{const w=workerByName(r.quienRealiza);return a+(r.valor||0)*(w?w.participation:0);},0);
+  const comision=rows.reduce((a,r)=>a+commissionOf(r),0);
   const clientas=new Set(rows.map(r=>(r.cliente||'').trim().toLowerCase()).filter(Boolean)).size;
   const abonos=rows.reduce((a,r)=>a+(r.abono||0),0);
   const workerOpts=['<option value="__all">👩‍🎨 Todas las trabajadoras</option>'].concat(DB.workers.map(w=>`<option value="${esc(w.name)}" ${statWorker===w.name?'selected':''}>${esc(w.name)}</option>`)).join('');
@@ -2633,8 +2646,8 @@ function csvRow(arr){ return arr.map(v=>{ v=v==null?"":String(v); return /[",;\n
 async function exportDayCSV(date){
   const tl=DB.serviceLog.filter(r=>r.date===date);
   const rows=[["FECHA","HORA INICIO","HORA FIN","CEDULA","CLIENTE","CELULAR","SERVICIO","TIPO PAGO","VALOR X SERVICIO","VALOR ABONO","TIPO ABONO","FECHA ABONO","VALOR A COBRAR","QUIEN REALIZA","VALOR CORRESPONDIENTE"]];
-  tl.forEach(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
-    rows.push([r.date,r.hora||'',r.horaFin||'',r.cedula,r.cliente,r.celular,r.servicio,r.tipo,r.valor,r.abono,r.abonoTipo||'',r.abonoFecha||'',r.aCobrar,r.quienRealiza,Math.round((r.valor||0)*part)]); });
+  tl.forEach(r=>{
+    rows.push([r.date,r.hora||'',r.horaFin||'',r.cedula,r.cliente,r.celular,r.servicio,r.tipo,r.valor,r.abono,r.abonoTipo||'',r.abonoFecha||'',r.aCobrar,r.quienRealiza,commissionOf(r)]); });
   const name="cierre-"+date+".csv";
   const content="﻿"+rows.map(csvRow).join("\n");
   if(fsSupported()){
@@ -2645,8 +2658,8 @@ async function exportDayCSV(date){
 }
 function exportAllCSV(){
   const rows=[["FECHA","CEDULA","CLIENTE","CELULAR","SERVICIO","TIPO TRANSFERENCIA","VALOR X SERVICIO","VALOR ABONO","VALOR A COBRAR","QUIEN REALIZA","VALOR CORRESPONDIENTE","REGISTRADO POR"]];
-  DB.serviceLog.forEach(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
-    rows.push([r.date,r.cedula,r.cliente,r.celular,r.servicio,r.tipo,r.valor,r.abono,r.aCobrar,r.quienRealiza,Math.round((r.valor||0)*part),r.createdBy]); });
+  DB.serviceLog.forEach(r=>{
+    rows.push([r.date,r.cedula,r.cliente,r.celular,r.servicio,r.tipo,r.valor,r.abono,r.aCobrar,r.quienRealiza,commissionOf(r),r.createdBy]); });
   downloadFile("LMStudio-servicios.csv","﻿"+rows.map(csvRow).join("\n"),"text/csv");
 }
 function downloadFile(name,content,type){
@@ -2856,6 +2869,85 @@ function openClientForm(editId){
   });
 }
 
+/* ============================ GANANCIAS (Estado de resultados del mes) ============================ */
+let ganMonth = todayISO().slice(0,7);   // 'YYYY-MM'
+const MES_NOMBRE=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+function mesLabel(ym){ const [y,mo]=ym.split('-').map(Number); return (MES_NOMBRE[mo-1]||'')+' '+y; }
+function shiftMonth(ym,n){ const [y,mo]=ym.split('-').map(Number); const d=new Date(y,mo-1+n,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+/* Estado de resultados de un mes. Separa FACTURADO (lo que se ganó), RECIBIDO (lo que entró
+   a la caja) y POR COBRAR (cartera). La comisión de la DUEÑA no cuenta como gasto. */
+function resultadoMes(ym){
+  const servs=DB.serviceLog.filter(r=>String(r.date||'').startsWith(ym));
+  let facturado=0, porCobrar=0, comisiones=0; const byW={};
+  servs.forEach(r=>{ const w=workerByName(r.quienRealiza); const com=commissionOf(r);
+    facturado+=(+r.valor||0); porCobrar+=(+r.aCobrar||0); comisiones+=com;
+    const k=r.quienRealiza||'(sin asignar)';
+    byW[k]=byW[k]||{n:0,bruto:0,com:0,owner:isOwner(w),p:w?w.participation:0};
+    byW[k].n++; byW[k].bruto+=(+r.valor||0); byW[k].com+=com; });
+  let recibido=0; const [y,mo]=ym.split('-').map(Number); const days=new Date(y,mo,0).getDate();
+  for(let d=1; d<=days; d++){ recibido+=dineroDelDia(ym+'-'+String(d).padStart(2,'0'), true).ingresos; }
+  const g=DB.gastos.filter(x=>String(x.fecha||'').startsWith(ym));
+  const gVar=g.filter(x=>x.tipo!=='fijo').reduce((a,x)=>a+(+x.valor||0),0);
+  const gFij=g.filter(x=>x.tipo==='fijo').reduce((a,x)=>a+(+x.valor||0),0);
+  const quedaNegocio=facturado-comisiones;
+  const ganancia=quedaNegocio-gVar-gFij;
+  return {ym, nServ:servs.length, facturado, recibido, porCobrar, comisiones, gVar, gFij, quedaNegocio, ganancia, byW};
+}
+function renderGanancias(m){
+  const r=resultadoMes(ganMonth);
+  const base=Math.max(r.facturado, 1);
+  const pct=v=>Math.max(2, Math.min(100, Math.round(Math.abs(v)/base*100)));
+  const casRow=(ico,lab,val,col,strong)=>`
+    <div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)">
+      <div style="flex:0 0 44%;font-size:14px;${strong?'font-weight:800':''}">${ico} ${lab}</div>
+      <div style="flex:1;height:14px;background:#efe6ec;border-radius:7px;overflow:hidden"><div style="height:100%;width:${pct(val)}%;background:${col};border-radius:7px"></div></div>
+      <div class="num" style="flex:0 0 130px;text-align:right;font-weight:800;color:${col}">${val<0?'− ':''}${COP(Math.abs(val))}</div>
+    </div>`;
+  const ganCol = r.ganancia<0 ? '#c0392b' : '#2f7a4f';
+  const workers=Object.entries(r.byW).sort((a,b)=>b[1].bruto-a[1].bruto);
+  m.innerHTML=`<div class="view">
+    <div class="eyebrow">Contabilidad</div>
+    <h1 class="page-title">💵 Ganancias del mes</h1>
+    <p class="page-sub">Cuánto entró, cuánto se les paga a las empleadas, cuánto se va en gastos y <strong>cuánto le queda a Leidy</strong>. Los gastos fijos solo se descuentan aquí (en la vista mensual).</p>
+    <div class="card pad" style="margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <button class="btn btn-ghost btn-sm" id="gm_prev">◀ Mes anterior</button>
+      <div style="text-align:center"><div class="eyebrow" style="margin:0">Mes</div><div style="font-size:20px;font-weight:800">${mesLabel(r.ym)}</div><div class="page-sub" style="margin:2px 0 0">${r.nServ} servicio(s)</div></div>
+      <button class="btn btn-ghost btn-sm" id="gm_next">Mes siguiente ▶</button>
+    </div>
+    <div class="grid kpis" style="margin-bottom:22px">
+      <div class="card kpi k1"><div class="lab">💰 Facturado</div><div class="val">${COP(r.facturado)}</div><div class="sub">servicios del mes</div></div>
+      <div class="card kpi k3"><div class="lab">👑 Ganancia (Leidy)</div><div class="val" style="color:${ganCol}">${r.ganancia<0?'− ':''}${COP(Math.abs(r.ganancia))}</div><div class="sub">después de todo</div></div>
+      <div class="card kpi k4"><div class="lab">🏦 Recibido en caja</div><div class="val">${COP(r.recibido)}</div><div class="sub">entró este mes</div></div>
+      <div class="card kpi k2"><div class="lab">📌 Por cobrar</div><div class="val" style="color:#c15b5b">${COP(r.porCobrar)}</div><div class="sub">cartera pendiente</div></div>
+    </div>
+    <div class="card pad" style="margin-bottom:22px">
+      <h2 class="stat-h">📉 De los ingresos a la ganancia</h2>
+      ${casRow('💰','INGRESOS (servicios facturados)', r.facturado, '#2f7a4f', true)}
+      ${casRow('👩‍🎨','Comisiones a empleadas', -r.comisiones, '#c15b5b')}
+      ${casRow('🏪','Queda en el negocio', r.quedaNegocio, '#2BA9C9', true)}
+      ${casRow('🧾','Gastos variables (insumos, etc.)', -r.gVar, '#c15b5b')}
+      ${casRow('📌','Gastos fijos (arriendo, EPS…)', -r.gFij, '#c15b5b')}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:16px;border-radius:14px;background:${r.ganancia<0?'#fdeaea':'#eef7f0'}">
+        <div style="font-size:16px;font-weight:800;color:${ganCol}">👑 GANANCIA NETA (para Leidy)</div>
+        <div class="num" style="font-size:22px;font-weight:900;color:${ganCol}">${r.ganancia<0?'− ':''}${COP(Math.abs(r.ganancia))}</div>
+      </div>
+      ${r.ganancia<0?`<p class="page-sub" style="margin:10px 0 0;color:#c0392b">Este mes los servicios no alcanzaron a cubrir los costos. Faltaron ${COP(Math.abs(r.ganancia))}.</p>`:''}
+    </div>
+    <div class="card pad">
+      <h2 class="stat-h">👥 Reparto por persona</h2>
+      ${workers.length?`<div class="table-wrap"><table>
+        <thead><tr><th>Persona</th><th class="num">Servicios</th><th class="num">Produjo</th><th class="num">%</th><th class="num">Se lleva</th></tr></thead>
+        <tbody>${workers.map(([n,v])=>{const c=(workerByName(n)||{}).color;
+          const lleva = v.owner ? `<strong style="color:${ganCol}">${r.ganancia<0?'− ':''}${COP(Math.abs(r.ganancia))}</strong><br><span class="page-sub" style="margin:0;font-size:11px">ganancia del negocio</span>` : `<strong>${COP(v.com)}</strong>`;
+          return `<tr><td><span class="worker-dot" style="background:${c?WORKER_COLOR_HEX[c]:'#ccc'}"></span>${esc(n)}${v.owner?' <span class="tag" style="background:#f3e8ff;color:#7a3fb0;font-size:10px">Dueña</span>':''}</td><td class="num">${v.n}</td><td class="num">${COP(v.bruto)}</td><td class="num">${v.owner?'—':Math.round(v.p*100)+'%'}</td><td class="num">${lleva}</td></tr>`;}).join('')}
+        </tbody></table></div>`:`<div class="empty"><span class="big">💵</span>Sin servicios en ${mesLabel(r.ym)}.</div>`}
+      <p class="page-sub" style="margin:14px 0 0;font-size:12px"><strong>Facturado</strong>: lo que se ganó (servicios del mes, estén cobrados o no). · <strong>Recibido en caja</strong>: la plata que entró este mes. · <strong>Por cobrar</strong>: lo que falta que paguen los clientes. · La <strong>dueña</strong> no cobra comisión: su parte es la ganancia neta del negocio.</p>
+    </div>
+  </div>`;
+  document.getElementById('gm_prev').onclick=()=>{ ganMonth=shiftMonth(ganMonth,-1); renderGanancias(m); };
+  document.getElementById('gm_next').onclick=()=>{ ganMonth=shiftMonth(ganMonth, 1); renderGanancias(m); };
+}
+
 /* ============================ COMISIONES ============================ */
 function weekRange(d){ const x=new Date(d); const dow=(x.getDay()+6)%7; const mon=new Date(x); mon.setDate(x.getDate()-dow); const sun=new Date(mon); sun.setDate(mon.getDate()+6); return [localISO(mon),localISO(sun)]; }
 function renderComisiones(host, period){
@@ -2866,8 +2958,8 @@ function renderComisiones(host, period){
   const rows=DB.serviceLog.filter(r=>r.date>=from && r.date<=to);
   const byW={};
   rows.forEach(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
-    byW[r.quienRealiza]=byW[r.quienRealiza]||{n:0,bruto:0,com:0,p:part};
-    byW[r.quienRealiza].n++; byW[r.quienRealiza].bruto+=r.valor||0; byW[r.quienRealiza].com+=(r.valor||0)*part; });
+    byW[r.quienRealiza]=byW[r.quienRealiza]||{n:0,bruto:0,com:0,p:part,owner:isOwner(w)};
+    byW[r.quienRealiza].n++; byW[r.quienRealiza].bruto+=r.valor||0; byW[r.quienRealiza].com+=commissionOf(r); });
   const totalCom=Object.values(byW).reduce((a,v)=>a+v.com,0);
   host.innerHTML=`
     <div class="settings-tabs" style="margin-bottom:14px">
@@ -2876,7 +2968,7 @@ function renderComisiones(host, period){
     ${Object.keys(byW).length?`<div class="table-wrap"><table>
       <thead><tr><th>Trabajadora</th><th class="num">Servicios</th><th class="num">Producido</th><th class="num">%</th><th class="num">Comisión a pagar</th></tr></thead>
       <tbody>${Object.entries(byW).sort((a,b)=>b[1].com-a[1].com).map(([n,v])=>{const c=(workerByName(n)||{}).color;
-        return `<tr><td><span class="worker-dot" style="background:${c?WORKER_COLOR_HEX[c]:'#ccc'}"></span>${esc(n)}</td><td class="num">${v.n}</td><td class="num">${COP(v.bruto)}</td><td class="num">${Math.round(v.p*100)}%</td><td class="num"><strong>${COP(v.com)}</strong></td></tr>`;}).join("")}
+        return `<tr><td><span class="worker-dot" style="background:${c?WORKER_COLOR_HEX[c]:'#ccc'}"></span>${esc(n)}${v.owner?' <span class="tag" style="background:#f3e8ff;color:#7a3fb0;font-size:10px">Dueña</span>':''}</td><td class="num">${v.n}</td><td class="num">${COP(v.bruto)}</td><td class="num">${v.owner?'—':Math.round(v.p*100)+'%'}</td><td class="num"><strong>${v.owner?'<span style="color:var(--muted)">—</span>':COP(v.com)}</strong></td></tr>`;}).join("")}
       <tr style="background:var(--cream)"><td colspan="4"><strong>Total a pagar · ${label}</strong></td><td class="num"><strong>${COP(totalCom)}</strong></td></tr>
       </tbody></table></div>
       <button class="btn btn-gold btn-sm" id="comCsv" style="margin-top:14px">⬇️ Exportar comisiones (CSV)</button>`
@@ -2962,8 +3054,8 @@ function syncEnabled(){ return syncConfigured() && navigator.onLine; }
 function gasPost(payload){
   return fetch(DB.settings.syncUrl,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload)});
 }
-function svcPayload(r){ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
-  return {action:"service",record:Object.assign({},r,{valorCorresp:Math.round((r.valor||0)*part)})}; }
+function svcPayload(r){
+  return {action:"service",record:Object.assign({},r,{valorCorresp:commissionOf(r)})}; }
 function apPayload(a){ const col=appointmentColor(a); return {action:"appointment",record:Object.assign({},a,{color:col,colorId:WORKER_GCAL[col]||'7'})}; }
 function pushService(r){ if(!syncEnabled())return; gasPost(svcPayload(r)).then(()=>{ r.synced=true; save(); updateSyncBadge(); }).catch(()=>{}); }
 function pushAppointment(a){ if(!syncEnabled())return; gasPost(apPayload(a)).then(()=>{ a.synced=true; save(); updateSyncBadge(); }).catch(()=>{}); }
@@ -2990,11 +3082,11 @@ function syncPending(manual){
    ordenada y reflejando ediciones/eliminaciones (arregla el desorden en la nube). */
 function rebuildCloud(){
   if(!syncConfigured() || !navigator.onLine) return Promise.resolve(false);
-  const records=DB.serviceLog.map(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
+  const records=DB.serviceLog.map(r=>{
     return { id:r.id, date:r.date, cedula:r.cedula||'', cliente:r.cliente||'', celular:r.celular||'',
              servicio:r.servicio||'', tipo:r.tipo||'', valor:+r.valor||0, abono:+r.abono||0,
              aCobrar:(r.aCobrar!=null?r.aCobrar:Math.max(0,(+r.valor||0)-(+r.abono||0))),
-             quienRealiza:r.quienRealiza||'', valorCorresp:Math.round((+r.valor||0)*part) }; });
+             quienRealiza:r.quienRealiza||'', valorCorresp:commissionOf(r) }; });
   const gastos=gastosPayload();
   return gasPost({action:'rebuild', records, gastos}).then(()=>{ DB.serviceLog.forEach(r=>r.synced=true); saveLocal(); updateSyncBadge(); return true; }).catch(()=>false);
 }
@@ -3311,8 +3403,8 @@ function buildWorkbook(){
       .sort((a,b)=>(a.date||'').localeCompare(b.date||''));
     const aoa=[]; aoa[5]=['','','PAGOS CLIENTE'];
     aoa[6]=['ID','','FECHA','CEDULA','CLIENTE','CELULAR','SERVICIO','TIPO TRANSFERENCIA','VALOR X SERVICIO','VALOR ABONO','VALOR A COBRAR A CLIENTE','QUIEN REALIZA EL SERVICIO','VALOR CORRESPONDIENTE  (50%)'];
-    rows.forEach((r,i)=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
-      aoa[7+i]=[r.id||'','',r.date,r.cedula||'',r.cliente||'',r.celular||'',r.servicio||'',r.tipo||'',r.valor||0,r.abono||0,r.aCobrar||0,r.quienRealiza||'',Math.round((r.valor||0)*part)]; });
+    rows.forEach((r,i)=>{
+      aoa[7+i]=[r.id||'','',r.date,r.cedula||'',r.cliente||'',r.celular||'',r.servicio||'',r.tipo||'',r.valor||0,r.abono||0,r.aCobrar||0,r.quienRealiza||'',commissionOf(r)]; });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), mn);
   });
   return wb;

@@ -1,5 +1,5 @@
 {
-  "version": "1.54.0",
+  "version": "1.55.0",
   "date": "2026-12-16",
-  "notes": "Los gastos ahora se suben por un canal dedicado (pequeño y fiable) que los escribe en los bloques del mes del Excel, independiente de la reconstrucción de servicios."
+  "notes": "Contabilidad correcta: la dueña (Leidy) ya no se cuenta como comisión/gasto. Nueva sección '💵 Ganancias del mes' (estado de resultados) con facturado, recibido en caja, por cobrar y cuánto le queda a Leidy. Los gastos fijos solo se descuentan en la vista mensual. El Excel de la nube queda alineado con esta lógica."
 }
