@@ -1,5 +1,5 @@
 {
-  "version": "1.55.2",
+  "version": "1.55.3",
   "date": "2026-12-16",
-  "notes": "La hora se muestra en formato normal AM/PM también en la Agenda (vista de mes y líneas de horario) y en los recordatorios y citas de hoy del dashboard, no solo en los mensajes a clientes."
+  "notes": "La hora de inicio/fin de cada servicio en la sección Registros también se muestra en formato normal AM/PM."
 }

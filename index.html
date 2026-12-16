@@ -461,7 +461,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.55.2";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.55.3";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -710,7 +710,7 @@ function workerHex(name){ const w=workerByName(name); return (w&&w.color&&WORKER
 /* Atributos para pintar una fila de tabla con el color dado. */
 function wrowAttr(hex){ return hex?` class="wrow" style="--rc:${hex};--rcbg:${hex}33"`:''; }
 /* Rango de hora de un servicio registrado (si tiene hora guardada). */
-function svcHoraRange(r){ if(!r||!r.hora) return ''; return r.horaFin?(esc(r.hora)+' – '+esc(r.horaFin)):esc(r.hora); }
+function svcHoraRange(r){ if(!r||!r.hora) return ''; return r.horaFin?(esc(hora12(r.hora))+' – '+esc(hora12(r.horaFin))):esc(hora12(r.hora)); }
 /* --- Control de choques de horario por trabajadora --- */
 function timeToMin(hhmm){ if(!hhmm) return null; const p=String(hhmm).split(':'); return (+p[0])*60+(+p[1]); }
 function apEnd(a){ return a.horaFin || addMinutes(a.hora, durationOf(a.servicio)||60); }
