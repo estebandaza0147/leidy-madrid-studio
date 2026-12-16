@@ -1,5 +1,5 @@
 {
-  "version": "1.50.0",
+  "version": "1.50.1",
   "date": "2026-12-15",
-  "notes": "Al registrar servicio, un botón ＋ junto al servicio divide el pago (parte efectivo, parte transferencia) para el mismo servicio. Cada parte queda registrada y se sincroniza igual que todo lo demás."
+  "notes": "Al dividir el pago con ＋, el valor se reparte automáticamente por igual entre las dos líneas (ajustable)."
 }

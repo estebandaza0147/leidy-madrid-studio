@@ -456,7 +456,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.50.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.50.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1374,9 +1374,16 @@ function mountServiceForm(host, onSaved){
     nr.querySelector('.r_worker').value = sourceRow.querySelector('.r_worker').value;
     const srcTipo=sourceRow.querySelector('.r_tipo').value;
     const other=(DB.paymentTypes||[]).find(t=>t!==srcTipo); if(other) nr.querySelector('.r_tipo').value=other;
+    // Reparte el valor por igual entre la línea origen y la nueva
+    const srcVal=sourceRow.querySelector('.r_valor');
+    let total=+srcVal.value||0;
+    if(!total){ const sv=sourceRow.querySelector('.r_svc').value; total=priceOf(sv)||0; }
+    const half=Math.round(total/2);
+    srcVal.value = total-half;                        // la parte mayor queda en la 1ª línea
+    nr.querySelector('.r_valor').value = half;
     wireRow(nr); recalc();
-    try{ nr.querySelector('.r_valor').focus(); }catch(e){}
-    toast("Línea de pago dividido · ponle el método y la parte del valor","ok");
+    try{ nr.querySelector('.r_valor').focus(); nr.querySelector('.r_valor').select(); }catch(e){}
+    toast("Pago dividido · ajusta el método y los valores si hace falta","ok");
   }
   function addRow(){ rowsHost.insertAdjacentHTML('beforeend', svcRowHTML()); wireRow(rowsHost.lastElementChild); }
   addRow(); // primera fila
