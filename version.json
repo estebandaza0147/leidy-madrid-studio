@@ -1,5 +1,5 @@
 {
-  "version": "1.50.1",
+  "version": "1.51.0",
   "date": "2026-12-15",
-  "notes": "Al dividir el pago con ＋, el valor se reparte automáticamente por igual entre las dos líneas (ajustable)."
+  "notes": "El botón ＋ ahora agrega solo otro Tipo de pago + Valor dentro del MISMO servicio (sin repetir el servicio). El valor se reparte por igual. Cada parte se registra y sincroniza aparte."
 }
