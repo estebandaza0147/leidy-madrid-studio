@@ -1,5 +1,5 @@
 {
-  "version": "1.51.0",
+  "version": "1.51.1",
   "date": "2026-12-15",
-  "notes": "El botón ＋ ahora agrega solo otro Tipo de pago + Valor dentro del MISMO servicio (sin repetir el servicio). El valor se reparte por igual. Cada parte se registra y sincroniza aparte."
+  "notes": "El botón ＋ se movió al inicio de la línea de pago, antes de 'Tipo de pago'."
 }

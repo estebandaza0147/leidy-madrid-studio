@@ -158,9 +158,9 @@ main{flex:1;padding:clamp(18px,3vw,34px) clamp(16px,4vw,40px) 120px;max-width:12
 /* ---------- formularios ---------- */
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
 .svc-row{background:var(--cream);border-radius:14px;padding:12px 14px;margin-bottom:10px}
-.svc-head{display:grid;grid-template-columns:2fr auto 1.3fr auto;gap:12px;align-items:end}
+.svc-head{display:grid;grid-template-columns:2fr 1.3fr auto;gap:12px;align-items:end}
 .r_pays{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-.pay-line{display:grid;grid-template-columns:1.2fr 1fr auto;gap:12px;align-items:end;background:#fff7f2;border-radius:10px;padding:8px 10px}
+.pay-line{display:grid;grid-template-columns:auto 1.2fr 1fr auto;gap:12px;align-items:end;background:#fff7f2;border-radius:10px;padding:8px 10px}
 .pay-line+.pay-line{border-left:4px solid var(--rose-deep)}
 .svc-row .r_del{background:#fbeaea;color:var(--danger);border-radius:9px;width:36px;height:42px;font-size:14px;align-self:end;flex-shrink:0}
 .svc-row .r_del:hover{background:#f6d7d7}
@@ -460,7 +460,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.51.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.51.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1306,6 +1306,7 @@ function workerOptions(sel){
 }
 function payLineHTML(){
   return `<div class="pay-line">
+    <button class="r_split" title="Agregar otro tipo de pago para este mismo servicio" type="button">＋</button>
     <div class="field"><label class="lab">Tipo de pago</label><select class="r_tipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
     <div class="field"><label class="lab">Valor</label><input class="r_valor money-big" type="number" placeholder="0"></div>
     <button class="r_paydel" title="Quitar este pago" type="button">✕</button>
@@ -1315,7 +1316,6 @@ function svcRowHTML(){
   return `<div class="svc-row">
     <div class="svc-head">
       <div class="field"><label class="lab">Servicio</label><select class="r_svc">${serviceOptions()}</select></div>
-      <button class="r_split" title="Agregar otro tipo de pago para este mismo servicio" type="button">＋</button>
       <div class="field"><label class="lab">Quién realiza</label><select class="r_worker">${workerOptions()}</select></div>
       <button class="r_del" title="Quitar este servicio" type="button">✕</button>
     </div>
@@ -1377,12 +1377,12 @@ function mountServiceForm(host, onSaved){
   }
   function wirePayLine(line, row){
     line.querySelector('.r_valor').oninput=recalc;
+    const sp=line.querySelector('.r_split'); if(sp) sp.onclick=()=>addPayLine(row);
     const d=line.querySelector('.r_paydel'); if(d) d.onclick=()=>{ if(row.querySelectorAll('.pay-line').length<=1) return; line.remove(); updatePayDels(row); recalc(); };
   }
   function wireRow(row){
     const svc=row.querySelector('.r_svc');
     svc.onchange=()=>{ if(svc.value && row.querySelectorAll('.pay-line').length===1){ row.querySelector('.r_valor').value=priceOf(svc.value); } recalc(); };
-    const sp=row.querySelector('.r_split'); if(sp) sp.onclick=()=>addPayLine(row);
     row.querySelector('.r_del').onclick=()=>{ if(rowsHost.querySelectorAll('.svc-row').length<=1){ toast("Debe quedar al menos un servicio","err"); return; } row.remove(); recalc(); };
     row.querySelectorAll('.pay-line').forEach(pl=>wirePayLine(pl,row));
     updatePayDels(row);
