@@ -1,5 +1,5 @@
 {
-  "version": "1.48.1",
-  "date": "2026-12-02",
-  "notes": "Solo los gastos VARIABLES se restan y se muestran en el día (dashboard, registros y cierre). Los gastos fijos no se restan ni se muestran en el día por ahora."
+  "version": "1.49.0",
+  "date": "2026-12-15",
+  "notes": "Pantalla de inicio de sesión más grande: recuadro más ancho, logo y textos más grandes, tarjetas de usuario con avatares y nombres más grandes."
 }
