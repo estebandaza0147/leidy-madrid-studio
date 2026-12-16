@@ -460,7 +460,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.52.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.53.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -939,7 +939,10 @@ function renderInicio(m){
         <h1 class="page-title" style="margin:0">Bienvenida, ${esc(CURRENT.name.split(' ')[0])} ✨</h1>
         <p class="page-sub">${new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · Panel de ${esc(DB.settings.businessName)}</p>
       </div>
-      <button class="btn btn-rose" id="btnSyncAll" style="white-space:nowrap" title="Revisa si hay datos nuevos en la nube para traer a este equipo">☁️ Sincronizar con la nube</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-rose" id="btnSubirNube" style="white-space:nowrap" title="Sube a la nube lo que tienes en este equipo">⬆️ Subir a la nube</button>
+        <button class="btn btn-ghost" id="btnSyncAll" style="white-space:nowrap" title="Revisa si hay datos nuevos en la nube para traer a este equipo">☁️ Traer de la nube</button>
+      </div>
     </div>
 
     <div id="updBanner"></div>
@@ -1021,6 +1024,7 @@ function renderInicio(m){
   document.getElementById('openRegSvc').onclick=()=>openRegisterService();
   { const bd=document.getElementById('ingDetalles'); if(bd) bd.onclick=()=>openIngresosDetails(); }
   { const sb=document.getElementById('btnSyncAll'); if(sb) sb.onclick=()=>checkCloudForLocal(); }
+  { const su=document.getElementById('btnSubirNube'); if(su) su.onclick=()=>subirNube(); }
   { const gb=document.getElementById('openGasto'); if(gb) gb.onclick=()=>openGasto(); }
   { const gk=document.getElementById('kpiGastosHoy'); if(gk) gk.onclick=()=>openGastosDia(todayISO()); }
   renderTodayTable();
@@ -2993,6 +2997,14 @@ function rebuildCloud(){
              quienRealiza:r.quienRealiza||'', valorCorresp:Math.round((+r.valor||0)*part) }; });
   const gastos=DB.gastos.map(g=>({ fecha:g.fecha||'', nombre:g.nombre||'', valor:+g.valor||0, metodo:g.metodo||'', tipo:g.tipo||'', nota:g.nota||'' }));
   return gasPost({action:'rebuild', records, gastos}).then(()=>{ DB.serviceLog.forEach(r=>r.synced=true); saveLocal(); updateSyncBadge(); return true; }).catch(()=>false);
+}
+/* Botón "⬆️ Subir a la nube": fuerza la subida de lo local a la hoja, con aviso claro. */
+function subirNube(){
+  if(!syncConfigured()){ toast("Falta el enlace de la nube. Ponlo en Ajustes → Nube.","err"); return; }
+  if(!navigator.onLine){ toast("Sin internet. Se subirá cuando vuelva.","err"); return; }
+  toast("Subiendo a la nube… ⏳");
+  rebuildCloud().then(ok=>{ toast(ok?"Enviado a la nube ✓ · revisa el Excel en unos segundos":"No se pudo subir","ok"); });
+  try{ autoBackup(false); }catch(e){}
 }
 /* Botón "Sincronizar datos": sube/ordena todo a la nube y hace los respaldos locales. */
 async function syncAll(manual){

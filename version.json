@@ -1,5 +1,5 @@
 {
-  "version": "1.52.0",
-  "date": "2026-12-15",
-  "notes": "Los gastos del programa ahora se escriben en los bloques GASTOS FIJOS (Q/S/T) y GASTOS VARIABLES (V/X/Y) de cada pestaña de mes, respetando totales y VISTA GENERAL. Gastos fijos corregidos a los valores reales del Excel. Requiere redesplegar el Code.gs."
+  "version": "1.53.0",
+  "date": "2026-12-16",
+  "notes": "Nuevo botón '⬆️ Subir a la nube' con aviso (sube lo local y avisa si falta el enlace o internet). El botón de la derecha ahora dice 'Traer de la nube'."
 }
