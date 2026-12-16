@@ -157,10 +157,13 @@ main{flex:1;padding:clamp(18px,3vw,34px) clamp(16px,4vw,40px) 120px;max-width:12
 
 /* ---------- formularios ---------- */
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
-.svc-row{display:grid;grid-template-columns:2fr 1.2fr 1.3fr 1fr auto;gap:12px;align-items:end;background:var(--cream);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.svc-row{display:grid;grid-template-columns:2fr auto 1.2fr 1.3fr 1fr auto;gap:12px;align-items:end;background:var(--cream);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.svc-row.split-row{border-left:4px solid var(--rose-deep)}
 .svc-row .r_del{background:#fbeaea;color:var(--danger);border-radius:9px;width:36px;height:42px;font-size:14px;align-self:end;flex-shrink:0}
 .svc-row .r_del:hover{background:#f6d7d7}
-@media(max-width:760px){ .svc-row{grid-template-columns:1fr 1fr} .svc-row .r_del{grid-column:1/-1;width:100%} }
+.svc-row .r_split{background:#efe4fb;color:#7a4fb0;border-radius:9px;width:40px;height:42px;font-size:20px;font-weight:700;align-self:end;flex-shrink:0;line-height:1}
+.svc-row .r_split:hover{background:#e3d2f7}
+@media(max-width:760px){ .svc-row{grid-template-columns:1fr 1fr} .svc-row .r_del,.svc-row .r_split{grid-column:1/-1;width:100%} }
 .field{display:flex;flex-direction:column;gap:6px}
 .field.col-2{grid-column:span 2}
 label.lab{font-size:12.5px;font-weight:500;color:var(--charcoal);letter-spacing:.3px}
@@ -453,7 +456,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.49.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.50.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1300,10 +1303,11 @@ function workerOptions(sel){
 function svcRowHTML(){
   return `<div class="svc-row">
     <div class="field"><label class="lab">Servicio</label><select class="r_svc">${serviceOptions()}</select></div>
+    <button class="r_split" title="Dividir el pago (parte efectivo, parte transferencia)" type="button">＋</button>
     <div class="field"><label class="lab">Tipo de pago</label><select class="r_tipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
     <div class="field"><label class="lab">Quién realiza</label><select class="r_worker">${workerOptions()}</select></div>
     <div class="field"><label class="lab">Valor</label><input class="r_valor money-big" type="number" placeholder="0"></div>
-    <button class="r_del" title="Quitar este servicio" type="button">✕</button>
+    <button class="r_del" title="Quitar esta línea" type="button">✕</button>
   </div>`;
 }
 function openRegisterService(){
@@ -1357,9 +1361,22 @@ function mountServiceForm(host, onSaved){
   }
   function wireRow(row){
     const svc=row.querySelector('.r_svc'), val=row.querySelector('.r_valor');
-    svc.onchange=()=>{ if(svc.value) val.value=priceOf(svc.value); recalc(); };
+    svc.onchange=()=>{ if(svc.value && !row.classList.contains('split-row')) val.value=priceOf(svc.value); recalc(); };
     val.oninput=recalc;
+    const sp=row.querySelector('.r_split'); if(sp) sp.onclick=()=>addSplitRow(row);
     row.querySelector('.r_del').onclick=()=>{ if(rowsHost.querySelectorAll('.svc-row').length<=1){ toast("Debe quedar al menos un servicio","err"); return; } row.remove(); recalc(); };
+  }
+  /* Agrega una línea de PAGO DIVIDIDO: mismo servicio y trabajadora, otro método y su parte del valor. */
+  function addSplitRow(sourceRow){
+    sourceRow.insertAdjacentHTML('afterend', svcRowHTML());
+    const nr=sourceRow.nextElementSibling; nr.classList.add('split-row');
+    nr.querySelector('.r_svc').value = sourceRow.querySelector('.r_svc').value;
+    nr.querySelector('.r_worker').value = sourceRow.querySelector('.r_worker').value;
+    const srcTipo=sourceRow.querySelector('.r_tipo').value;
+    const other=(DB.paymentTypes||[]).find(t=>t!==srcTipo); if(other) nr.querySelector('.r_tipo').value=other;
+    wireRow(nr); recalc();
+    try{ nr.querySelector('.r_valor').focus(); }catch(e){}
+    toast("Línea de pago dividido · ponle el método y la parte del valor","ok");
   }
   function addRow(){ rowsHost.insertAdjacentHTML('beforeend', svcRowHTML()); wireRow(rowsHost.lastElementChild); }
   addRow(); // primera fila

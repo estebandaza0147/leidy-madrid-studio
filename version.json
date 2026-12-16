@@ -1,5 +1,5 @@
 {
-  "version": "1.49.0",
+  "version": "1.50.0",
   "date": "2026-12-15",
-  "notes": "Pantalla de inicio de sesión más grande: recuadro más ancho, logo y textos más grandes, tarjetas de usuario con avatares y nombres más grandes."
+  "notes": "Al registrar servicio, un botón ＋ junto al servicio divide el pago (parte efectivo, parte transferencia) para el mismo servicio. Cada parte queda registrada y se sincroniza igual que todo lo demás."
 }
