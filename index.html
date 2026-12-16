@@ -461,7 +461,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.55.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.55.2";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -702,7 +702,7 @@ function addMinutes(hhmm, mins){ if(!hhmm) return ''; const p=hhmm.split(':'); l
 function fmtDur(m){ m=+m||0; const h=Math.floor(m/60), mm=m%60; return (h?h+'h':'')+(h&&mm?' ':'')+(mm?mm+'min':'')||'0min'; }
 /* Convierte "14:30" (hora militar) a "2:30 PM" para los mensajes a clientes. */
 function hora12(hhmm){ if(!hhmm) return ''; const p=String(hhmm).split(':'); let h=+p[0]; if(isNaN(h)) return String(hhmm); const mm=(p[1]!=null?p[1]:'00'); const ap=h<12?'AM':'PM'; let h12=h%12; if(h12===0) h12=12; return h12+':'+mm+' '+ap; }
-function horaRange(a){ const h=esc(a.hora||''); return a.horaFin?(h+' – '+esc(a.horaFin)):h; }
+function horaRange(a){ const h=esc(hora12(a.hora||'')); return a.horaFin?(h+' – '+esc(hora12(a.horaFin))):h; }
 /* Nota de la cita: línea pequeña para mostrar bajo el nombre en tablas/listas. */
 function notaLine(a){ return (a&&a.nota) ? `<br><span class="nota-mini">📝 ${esc(a.nota)}</span>` : ''; }
 /* Color (hex) de la trabajadora por su nombre, para colorear filas. */
@@ -725,7 +725,7 @@ function findConflict(worker, fecha, hIni, hFin, excludeId){
   }
   return null;
 }
-function conflictMsg(c){ return `⚠️ ${esc(c.trabajadora)} ya está ocupada: ${esc(c.hora)}–${esc(apEnd(c))} con ${esc(c.nombre)} (${esc(c.servicio||'cita')}).`; }
+function conflictMsg(c){ return `⚠️ ${esc(c.trabajadora)} ya está ocupada: ${esc(hora12(c.hora))}–${esc(hora12(apEnd(c)))} con ${esc(c.nombre)} (${esc(c.servicio||'cita')}).`; }
 /* Línea de tiempo del día: horas ocupadas/libres por trabajadora */
 function renderDaySchedule(iso){
   const evs=DB.appointments.filter(a=>a.fecha===iso && a.hora);
@@ -733,13 +733,13 @@ function renderDaySchedule(iso){
   let minS=8*60, maxE=20*60;
   evs.forEach(a=>{ const s=timeToMin(a.hora), e=timeToMin(apEnd(a)); if(s!=null)minS=Math.min(minS,s); if(e!=null)maxE=Math.max(maxE,e); });
   minS=Math.floor(minS/60)*60; maxE=Math.ceil(maxE/60)*60; const span=Math.max(60,maxE-minS);
-  let hours=''; for(let h=minS;h<=maxE;h+=120){ hours+=`<span class="sched-hour" style="left:${(h-minS)/span*100}%">${String(Math.floor(h/60)).padStart(2,'0')}:00</span>`; }
+  let hours=''; for(let h=minS;h<=maxE;h+=120){ hours+=`<span class="sched-hour" style="left:${(h-minS)/span*100}%">${hora12(String(Math.floor(h/60)).padStart(2,'0')+':00')}</span>`; }
   const groups={}; DB.workers.forEach(w=>groups[w.name]=[]); const otras=[];
   evs.forEach(a=>{ if(groups[a.trabajadora]) groups[a.trabajadora].push(a); else otras.push(a); });
   function rowHTML(label,color,list){
     const blocks=list.map(a=>{ const s=timeToMin(a.hora); let e=timeToMin(apEnd(a)); if(e==null||e<=s)e=s+60;
       const left=Math.max(0,(s-minS)/span*100), width=Math.max(2,(Math.min(e,maxE)-s)/span*100);
-      return `<div class="sched-block" style="left:${left}%;width:${width}%;background:${WORKER_COLOR_HEX[appointmentColor(a)]}" title="${horaRange(a)} · ${esc(a.nombre)} · ${esc(a.servicio||'')}">${esc(a.hora)} ${esc(a.nombre)}</div>`;
+      return `<div class="sched-block" style="left:${left}%;width:${width}%;background:${WORKER_COLOR_HEX[appointmentColor(a)]}" title="${horaRange(a)} · ${esc(a.nombre)} · ${esc(a.servicio||'')}">${esc(hora12(a.hora))} ${esc(a.nombre)}</div>`;
     }).join('');
     return `<div class="sched-row"><div class="sched-name"><span class="worker-dot" style="background:${color}"></span>${esc(label)}</div><div class="sched-track">${blocks||'<span class="sched-free">libre todo el día</span>'}</div></div>`;
   }
@@ -755,10 +755,10 @@ function renderWorkerSchedule(worker, fecha, propIni, propFin, excludeId){
   evs.forEach(a=>{ const s=timeToMin(a.hora), e=timeToMin(apEnd(a)); if(s!=null)minS=Math.min(minS,s); if(e!=null)maxE=Math.max(maxE,e); });
   if(propIni){ const s=timeToMin(propIni); let e=timeToMin(propFin); if(e==null)e=s+60; minS=Math.min(minS,s); maxE=Math.max(maxE,e); }
   minS=Math.floor(minS/60)*60; maxE=Math.ceil(maxE/60)*60; const span=Math.max(60,maxE-minS);
-  let hours=''; for(let h=minS;h<=maxE;h+=120){ hours+=`<span class="sched-hour" style="left:${(h-minS)/span*100}%">${String(Math.floor(h/60)).padStart(2,'0')}:00</span>`; }
+  let hours=''; for(let h=minS;h<=maxE;h+=120){ hours+=`<span class="sched-hour" style="left:${(h-minS)/span*100}%">${hora12(String(Math.floor(h/60)).padStart(2,'0')+':00')}</span>`; }
   const blocks=evs.map(a=>{ const s=timeToMin(a.hora); let e=timeToMin(apEnd(a)); if(e==null||e<=s)e=s+60;
     const left=Math.max(0,(s-minS)/span*100), width=Math.max(2,(Math.min(e,maxE)-s)/span*100);
-    return `<div class="sched-block" style="left:${left}%;width:${width}%;background:${WORKER_COLOR_HEX[appointmentColor(a)]}" title="${horaRange(a)} · ${esc(a.nombre)} · ${esc(a.servicio||'')}">${esc(a.hora)} ${esc(a.nombre)}</div>`;
+    return `<div class="sched-block" style="left:${left}%;width:${width}%;background:${WORKER_COLOR_HEX[appointmentColor(a)]}" title="${horaRange(a)} · ${esc(a.nombre)} · ${esc(a.servicio||'')}">${esc(hora12(a.hora))} ${esc(a.nombre)}</div>`;
   }).join('');
   let prop='';
   if(propIni){ const s=timeToMin(propIni); let e=timeToMin(propFin); if(e==null||e<=s)e=s+60;
@@ -1675,7 +1675,7 @@ function renderAgenda(m){
     const isToday=iso===todayISO();
     const shown=evs.slice(0,3).map(a=>{
       const col=WORKER_COLOR_HEX[appointmentColor(a)];
-      return `<div class="cal-ev" style="background:${col}" title="${horaRange(a)} · ${esc(a.nombre)} · ${esc(a.servicio)}${a.nota?(' · 📝 '+esc(a.nota)):''}">${esc(a.hora||'')} ${esc(a.nombre)}${a.nota?' 📝':''}</div>`;
+      return `<div class="cal-ev" style="background:${col}" title="${horaRange(a)} · ${esc(a.nombre)} · ${esc(a.servicio)}${a.nota?(' · 📝 '+esc(a.nota)):''}">${esc(hora12(a.hora||''))} ${esc(a.nombre)}${a.nota?' 📝':''}</div>`;
     }).join("");
     const more=evs.length>3?`<div class="cal-more">+${evs.length-3} más</div>`:"";
     return `<div class="cal-cell ${other?'other':''} ${isToday?'today':''}" data-date="${iso}">

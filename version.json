@@ -1,5 +1,5 @@
 {
-  "version": "1.55.1",
+  "version": "1.55.2",
   "date": "2026-12-16",
-  "notes": "Los mensajes de WhatsApp a clientes (confirmación, recordatorio) muestran la hora en formato normal AM/PM (ej. 2:30 PM) en vez de hora militar."
+  "notes": "La hora se muestra en formato normal AM/PM también en la Agenda (vista de mes y líneas de horario) y en los recordatorios y citas de hoy del dashboard, no solo en los mensajes a clientes."
 }
