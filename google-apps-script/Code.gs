@@ -42,7 +42,7 @@ function doGet(e){
   if(action === 'pull') return responder(leerServicios(), cb);
   if(action === 'calendar') return responder(leerCitas(), cb);
   if(action === 'gastos') return responder(leerGastos(), cb);
-  return responder({ok:true, service:'Leidy Madrid Studio', version:'1.0', time:new Date().toISOString(), pong:true}, cb);
+  return responder({ok:true, service:'Leidy Madrid Studio', version:'gastos-bloques-v3', time:new Date().toISOString(), pong:true}, cb);
 }
 
 /* Lee las citas (eventos) ya existentes en el Google Calendar, para no perderlas.
