@@ -28,6 +28,7 @@ function doPost(e){
     else if(data.action === 'updateAppointment') res = actualizarCita(data.record);
     else if(data.action === 'batch')          res = guardarLote(data.records);
     else if(data.action === 'rebuild')        res = reconstruir(data.records, data.gastos);
+    else if(data.action === 'gastosSync')     res = guardarGastos(data.gastos);
     else                                      res = {ok:false, error:'accion desconocida'};
     return responder(res, cb);
   }catch(err){
@@ -42,8 +43,8 @@ function doGet(e){
   if(action === 'pull') return responder(leerServicios(), cb);
   if(action === 'calendar') return responder(leerCitas(), cb);
   if(action === 'gastos') return responder(leerGastos(), cb);
-  if(action === 'diag') return responder({ok:true, diag: PropertiesService.getScriptProperties().getProperty('lastRebuild')||'(sin datos)'}, cb);
-  return responder({ok:true, service:'Leidy Madrid Studio', version:'gastos-bloques-v4', time:new Date().toISOString(), pong:true}, cb);
+  if(action === 'diag') return responder({ok:true, diag: PropertiesService.getScriptProperties().getProperty('lastRebuild')||'(sin datos)', diagGastos: PropertiesService.getScriptProperties().getProperty('lastGastos')||'(sin datos)'}, cb);
+  return responder({ok:true, service:'Leidy Madrid Studio', version:'gastos-bloques-v5', time:new Date().toISOString(), pong:true}, cb);
 }
 
 /* Lee las citas (eventos) ya existentes en el Google Calendar, para no perderlas.
@@ -299,28 +300,36 @@ function reconstruir(records, gastos){
     });
     if(out.length){ sh.getRange(8,1,out.length,13).setValues(out); total += out.length; }
   }
-  // GASTOS: se escriben en los bloques de cada mes (FIJOS: Q/S/T · VARIABLES: V/X/Y · filas 8-36).
-  // No se toca la fila 37 (TOTAL con fórmulas) ni la VISTA GENERAL.
-  if(gastos){
-    var gMes = {};
-    gastos.forEach(function(g){
-      if(!g.fecha) return;
-      var gd = new Date(g.fecha + 'T00:00:00'); if(isNaN(gd.getTime())) return;
-      var gm = MESES[gd.getMonth()];
-      var tp = (g.tipo === 'fijo') ? 'fijo' : 'variable';
-      gMes[gm] = gMes[gm] || {fijo:[], variable:[]};
-      gMes[gm][tp].push(g);
-    });
-    Object.keys(gMes).forEach(function(gm){
-      var gsh = ss.getSheetByName(gm);
-      if(!gsh){ gsh = ss.insertSheet(gm); encabezado(gsh); }
-      escribirBloqueGasto(gsh, gMes[gm].fijo,     17, 19, 20); // Q,S,T
-      escribirBloqueGasto(gsh, gMes[gm].variable, 22, 24, 25); // V,X,Y
-    });
-  }
+  if(gastos) guardarGastos(gastos);  // escribe los gastos en los bloques del mes
   // Limpieza: elimina la pestaña suelta "GASTOS" de versiones anteriores (si existe).
   var oldG = ss.getSheetByName('GASTOS'); if(oldG) ss.deleteSheet(oldG);
   return {ok:true, meses:meses.length, total:total};
+}
+/* Escribe SOLO los gastos en los bloques de cada mes (FIJOS: Q/S/T · VARIABLES: V/X/Y · filas 8-36).
+   No toca la fila 37 (TOTAL) ni la VISTA GENERAL. Se usa con action 'gastosSync' (envío pequeño). */
+function guardarGastos(gastos){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  try{ PropertiesService.getScriptProperties().setProperty('lastGastos', JSON.stringify({ t:new Date().toISOString(), recibidos:(gastos||[]).length })); }catch(e){}
+  if(!gastos) return {ok:true, escritos:0};
+  var gMes = {};
+  gastos.forEach(function(g){
+    if(!g.fecha) return;
+    var gd = new Date(g.fecha + 'T00:00:00'); if(isNaN(gd.getTime())) return;
+    var gm = MESES[gd.getMonth()];
+    var tp = (g.tipo === 'fijo') ? 'fijo' : 'variable';
+    gMes[gm] = gMes[gm] || {fijo:[], variable:[]};
+    gMes[gm][tp].push(g);
+  });
+  var n = 0, ms = Object.keys(gMes);
+  ms.forEach(function(gm){
+    var gsh = ss.getSheetByName(gm);
+    if(!gsh){ gsh = ss.insertSheet(gm); encabezado(gsh); }
+    escribirBloqueGasto(gsh, gMes[gm].fijo,     17, 19, 20); // Q,S,T
+    escribirBloqueGasto(gsh, gMes[gm].variable, 22, 24, 25); // V,X,Y
+    n += gMes[gm].fijo.length + gMes[gm].variable.length;
+  });
+  try{ PropertiesService.getScriptProperties().setProperty('lastGastos', JSON.stringify({ t:new Date().toISOString(), recibidos:(gastos||[]).length, escritos:n, meses:ms })); }catch(e){}
+  return {ok:true, escritos:n, meses:ms};
 }
 /* Escribe un bloque de gastos (filas 8-36) en las columnas dadas, limpiando antes esas celdas.
    No toca la fila 37 (TOTAL) ni otras columnas. */

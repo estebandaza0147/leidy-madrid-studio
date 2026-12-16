@@ -460,7 +460,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.53.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.54.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -636,7 +636,7 @@ function scheduleCloudMirror(){
   _mirrorTimer=setTimeout(()=>{
     _mirroring=true;
     try{ autoBackup(false); }catch(e){}                                  // respaldo local (JSON + Excel)
-    try{ if(syncConfigured() && navigator.onLine) rebuildCloud(); }catch(e){} // hoja en la nube
+    try{ if(syncConfigured() && navigator.onLine){ pushGastos(); rebuildCloud(); } }catch(e){} // gastos (canal dedicado) + hoja en la nube
     _mirroring=false;
   }, 3500);
 }
@@ -2995,8 +2995,18 @@ function rebuildCloud(){
              servicio:r.servicio||'', tipo:r.tipo||'', valor:+r.valor||0, abono:+r.abono||0,
              aCobrar:(r.aCobrar!=null?r.aCobrar:Math.max(0,(+r.valor||0)-(+r.abono||0))),
              quienRealiza:r.quienRealiza||'', valorCorresp:Math.round((+r.valor||0)*part) }; });
-  const gastos=DB.gastos.map(g=>({ fecha:g.fecha||'', nombre:g.nombre||'', valor:+g.valor||0, metodo:g.metodo||'', tipo:g.tipo||'', nota:g.nota||'' }));
+  const gastos=gastosPayload();
   return gasPost({action:'rebuild', records, gastos}).then(()=>{ DB.serviceLog.forEach(r=>r.synced=true); saveLocal(); updateSyncBadge(); return true; }).catch(()=>false);
+}
+/* Mapea los gastos del programa al formato que espera la nube. */
+function gastosPayload(){
+  return (DB.gastos||[]).map(g=>({ fecha:g.fecha||'', nombre:g.nombre||'', valor:+g.valor||0, metodo:g.metodo||'', tipo:g.tipo||'', nota:g.nota||'' }));
+}
+/* Canal dedicado SOLO para gastos: envío pequeño y fiable, independiente del
+   "rebuild" grande (miles de servicios). Escribe en los bloques del mes del Excel. */
+function pushGastos(){
+  if(!syncConfigured() || !navigator.onLine) return Promise.resolve(false);
+  return gasPost({action:'gastosSync', gastos:gastosPayload()}).then(()=>true).catch(()=>false);
 }
 /* Botón "⬆️ Subir a la nube": fuerza la subida de lo local a la hoja, con aviso claro. */
 function subirNube(){
@@ -3005,6 +3015,8 @@ function subirNube(){
   const nServ=DB.serviceLog.length, nGas=(DB.gastos||[]).length;
   const nGasDic=(DB.gastos||[]).filter(g=>String(g.fecha||'').startsWith(todayISO().slice(0,7))).length;
   toast(`Subiendo… ${nServ} servicios · ${nGas} gastos (${nGasDic} de este mes) ⏳`);
+  // Canal dedicado de gastos (pequeño y fiable) + reconstrucción completa de servicios.
+  pushGastos();
   rebuildCloud().then(ok=>{ toast(ok?`Enviado ✓ · ${nServ} servicios, ${nGas} gastos`:"No se pudo subir","ok"); });
   try{ autoBackup(false); }catch(e){}
 }

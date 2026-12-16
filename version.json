@@ -1,5 +1,5 @@
 {
-  "version": "1.53.1",
+  "version": "1.54.0",
   "date": "2026-12-16",
-  "notes": "Diagnóstico de sincronización: el botón Subir muestra cuántos gastos envía, y el Code.gs guarda lo que recibe."
+  "notes": "Los gastos ahora se suben por un canal dedicado (pequeño y fiable) que los escribe en los bloques del mes del Excel, independiente de la reconstrucción de servicios."
 }
