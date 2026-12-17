@@ -1,5 +1,5 @@
 {
-  "version": "1.57.0",
+  "version": "1.57.1",
   "date": "2026-12-16",
-  "notes": "Bitácora completa: ahora se registran también login y cierre de sesión, cada servicio registrado (con sus abonos), cada reserva, y los cambios de Ajustes (servicios, precios, trabajadoras, gastos, negocio, plantillas) y las operaciones de nube/respaldo (importar, exportar, traer, subir, restaurar, borrar importados). El CSV de la bitácora incluye una nueva columna 'Detalle completo' con lo que se registró, eliminó o reemplazó (antes→después)."
+  "notes": "Supervisar ahora registra también cuando una usuaria entra a cada sección (Inicio, Agenda, Clientas, Estadísticas, Ganancias, Registros, Supervisar, Ajustes), con la categoría '🧭 Navegó' para filtrarla o excluirla. El historial se amplió a 6000 movimientos."
 }

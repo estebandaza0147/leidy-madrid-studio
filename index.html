@@ -489,7 +489,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.57.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.57.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -685,7 +685,8 @@ const ACT_CATS = {
   cierre:   {icon:'🧾', color:'#2E8B57', label:'Cierre'},
   usuario:  {icon:'👤', color:'#7C83D3', label:'Usuario'},
   ajustes:  {icon:'⚙️', color:'#7D7D7D', label:'Ajustes'},
-  sesion:   {icon:'🔑', color:'#C2A06B', label:'Sesión'}
+  sesion:   {icon:'🔑', color:'#C2A06B', label:'Sesión'},
+  navegacion:{icon:'🧭', color:'#9AA0A6', label:'Navegó'}
 };
 /* Registra un movimiento en la bitácora (quién, qué, cuándo). */
 function logAct(cat, title, detail, meta){
@@ -694,7 +695,7 @@ function logAct(cat, title, detail, meta){
     const entry={ id:uid(), ts:Date.now(), user:(CURRENT&&CURRENT.name)||'—', rol:(CURRENT&&CURRENT.rol)||'', cat:cat||'editar', title:title||'', detail:detail||'' };
     if(meta && typeof meta==='object') entry.meta=meta;   // detalle completo: antes/después, eliminado, creado
     DB.activity.push(entry);
-    if(DB.activity.length>3000) DB.activity=DB.activity.slice(-3000);
+    if(DB.activity.length>6000) DB.activity=DB.activity.slice(-6000);
     save();
   }catch(e){}
 }
@@ -905,9 +906,12 @@ document.getElementById('btnCierre').onclick=()=>openCierre();
 document.getElementById('nav').addEventListener('click',e=>{
   const b=e.target.closest('button[data-view]'); if(!b) return; setView(b.dataset.view);
 });
+const VIEW_LABELS={inicio:'Inicio',agenda:'Agenda',clientas:'Clientas',stats:'Estadísticas',ganancias:'Ganancias del mes',registros:'Registros',supervisar:'Supervisar',ajustes:'Ajustes'};
 function setView(v){
   if((v==='stats'||v==='ganancias'||v==='registros'||v==='ajustes') && !isAdmin()){ toast("Solo la administradora puede ver esta sección","err"); v='inicio'; }
   if(v==='supervisar' && !isSuperAdmin()){ toast("Solo el Super Admin puede supervisar","err"); v='inicio'; }
+  const prevView=VIEW;
+  if(APP_READY && v!==prevView) logAct('navegacion','Entró a '+(VIEW_LABELS[v]||v), '');
   VIEW=v;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
   const m=document.getElementById('main'); m.scrollTop=0;
