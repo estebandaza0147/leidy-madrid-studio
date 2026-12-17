@@ -1,5 +1,5 @@
 {
-  "version": "1.56.0",
+  "version": "1.57.0",
   "date": "2026-12-16",
-  "notes": "Supervisar: nuevo calendario por días (toca un día para ver solo lo que pasó) y botón 'Detalles' en cada acción que muestra todo: fecha/hora exacta, usuaria, y en ediciones el antes→después, en eliminaciones todos los datos de lo borrado, y en creaciones lo creado."
+  "notes": "Bitácora completa: ahora se registran también login y cierre de sesión, cada servicio registrado (con sus abonos), cada reserva, y los cambios de Ajustes (servicios, precios, trabajadoras, gastos, negocio, plantillas) y las operaciones de nube/respaldo (importar, exportar, traer, subir, restaurar, borrar importados). El CSV de la bitácora incluye una nueva columna 'Detalle completo' con lo que se registró, eliminó o reemplazó (antes→después)."
 }
