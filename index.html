@@ -327,6 +327,33 @@ tbody tr.gasto-row:hover > td{background:#fbe1dd}
 .act-ava{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--rose-deep),var(--terra));color:#fff;font-size:10px;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
 .rolpill{font-size:10px;padding:1px 8px;border-radius:999px;background:#efe4fb;color:#7a4fb0;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
 @keyframes actIn{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
+/* Calendario de supervisión */
+.supcal-dows{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:6px}
+.supcal-dows>div{text-align:center;font-size:11px;font-weight:800;color:var(--muted)}
+.supcal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.supcal-cell{position:relative;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--cream);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:5px 2px 4px;cursor:pointer;transition:.15s;font-family:inherit}
+.supcal-cell.empty{border:none;background:transparent;cursor:default;min-height:0}
+.supcal-cell[disabled]{opacity:.45;cursor:default}
+.supcal-cell:not([disabled]):hover{box-shadow:var(--shadow);transform:translateY(-1px);border-color:var(--rose-deep)}
+.supcal-cell.today{border-color:var(--rose-deep);border-width:2px}
+.supcal-cell.sel{background:var(--rose-deep);border-color:var(--rose-deep)}
+.supcal-cell.sel .supcal-num,.supcal-cell.sel .supcal-cnt{color:#fff}
+.supcal-num{font-size:13px;font-weight:700;color:var(--ink)}
+.supcal-cnt{font-size:11px;font-weight:800;color:var(--rose-deep);margin-top:1px}
+.supcal-dots{display:flex;gap:2px;flex-wrap:wrap;justify-content:center;margin-top:3px}
+.supcal-dot{width:6px;height:6px;border-radius:50%}
+/* Detalles de una acción */
+.act-det-toggle{margin-top:8px;font-size:12px;font-weight:700;color:var(--rose-deep);background:transparent;border:1px solid var(--line);border-radius:999px;padding:3px 12px;cursor:pointer;font-family:inherit}
+.act-det-toggle:hover{background:var(--cream)}
+.act-det-panel{margin-top:10px;padding:12px;border-radius:12px;background:var(--cream);border:1px solid var(--line)}
+.act-det-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 14px;font-size:12.5px;color:var(--ink)}
+.act-det-grid .k{font-weight:800;color:var(--muted);margin-right:4px}
+.act-det-line{margin-top:8px;font-size:13px;color:var(--charcoal);word-break:break-word}
+.act-det-h{margin:12px 0 6px;font-size:12.5px;font-weight:800}
+.act-det-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.act-det-tbl td,.act-det-tbl th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.act-det-tbl th{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.act-det-tbl td.l{font-weight:700;color:var(--muted);white-space:nowrap}
 .hr{height:1px;background:var(--line);margin:18px 0;border:none}
 /* ---------- Tarjetas de recordatorios ---------- */
 .rem-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
@@ -461,7 +488,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.55.3";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.56.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -660,14 +687,28 @@ const ACT_CATS = {
   sesion:   {icon:'🔑', color:'#C2A06B', label:'Sesión'}
 };
 /* Registra un movimiento en la bitácora (quién, qué, cuándo). */
-function logAct(cat, title, detail){
+function logAct(cat, title, detail, meta){
   try{
     if(!DB.activity) DB.activity=[];
-    DB.activity.push({ id:uid(), ts:Date.now(), user:(CURRENT&&CURRENT.name)||'—', rol:(CURRENT&&CURRENT.rol)||'', cat:cat||'editar', title:title||'', detail:detail||'' });
+    const entry={ id:uid(), ts:Date.now(), user:(CURRENT&&CURRENT.name)||'—', rol:(CURRENT&&CURRENT.rol)||'', cat:cat||'editar', title:title||'', detail:detail||'' };
+    if(meta && typeof meta==='object') entry.meta=meta;   // detalle completo: antes/después, eliminado, creado
+    DB.activity.push(entry);
     if(DB.activity.length>3000) DB.activity=DB.activity.slice(-3000);
     save();
   }catch(e){}
 }
+/* ===== Bitácora: detalle completo (qué se hizo / eliminó / reemplazó) ===== */
+const ACT_LABELS = {
+  svc:    {date:'Fecha',hora:'Hora inicio',horaFin:'Hora fin',cedula:'Cédula',cliente:'Cliente',celular:'Celular',servicio:'Servicio',tipo:'Tipo de pago',quienRealiza:'Quién realiza',valor:'Valor',abono:'Abono',abonoTipo:'Tipo de abono',abonoFecha:'Fecha de abono',aCobrar:'A cobrar',nota:'Nota'},
+  ap:     {nombre:'Cliente',telefono:'Teléfono',fecha:'Fecha',hora:'Hora',horaFin:'Hora fin',servicio:'Servicio',trabajadora:'Trabajadora',valor:'Valor',abono:'¿Abonó?',abonoValor:'Valor del abono',abonoTipo:'Tipo de abono',abonoFecha:'Fecha de abono',nota:'Nota'},
+  gasto:  {nombre:'Concepto',valor:'Valor',metodo:'Método',tipo:'Tipo',fecha:'Fecha',nota:'Nota'},
+  client: {name:'Nombre',tel:'Teléfono',notes:'Notas'}
+};
+function snapBy(kind, o){ if(!o) return null; const L=ACT_LABELS[kind]||{}; const s={}; Object.keys(L).forEach(k=>{ s[k]=o[k]; }); return s; }
+function svcSnap(r){ return snapBy('svc', r); }
+function apSnap(a){ return snapBy('ap', a); }
+function gastoSnap(g){ return snapBy('gasto', g); }
+function clientSnap(c){ return snapBy('client', c); }
 
 /* ---------- helpers ---------- */
 const COP = n => "$ "+ (Math.round(n||0)).toLocaleString("es-CO");
@@ -1120,7 +1161,7 @@ function renderTodayCitas(){
     if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
     const a=DB.appointments.find(x=>x.id===b.dataset.dc);
     confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
-      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.dc); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:''); refreshKpis(); toast("Cita eliminada"); });
+      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.dc); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:'',{kind:'ap',eliminado:apSnap(a)}); refreshKpis(); toast("Cita eliminada"); });
   });
 }
 function renderRemind(list, hostId, emptyMsg){
@@ -1570,7 +1611,7 @@ function renderTodayTable(){
     if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
     const r=DB.serviceLog.find(x=>x.id===b.dataset.del);
     confirmDelete(`¿Eliminar el servicio de <strong>${esc(r?r.cliente:'')}</strong> (${esc(r?r.servicio:'')})?`,()=>{
-      DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.del); save(); logAct('eliminar','Eliminó servicio',r?`${r.cliente} · ${r.servicio||'—'} · ${COP(r.valor)}`:''); renderTodayTable(); refreshKpis(); toast("Servicio eliminado"); });
+      DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.del); save(); logAct('eliminar','Eliminó servicio',r?`${r.cliente} · ${r.servicio||'—'} · ${COP(r.valor)}`:'',{kind:'svc',eliminado:svcSnap(r)}); renderTodayTable(); refreshKpis(); toast("Servicio eliminado"); });
   });
 }
 
@@ -1764,13 +1805,14 @@ function openEditAppointment(id){
       const nombre=q('#e_nombre').value.trim(); if(!nombre){ toast("Escribe el nombre","err"); return; }
       const conf=findConflict(worker.value, q('#e_fecha').value||ap.fecha, hora.value, horaFin.value, ap.id);
       if(conf){ toast(conflictMsg(conf).replace('⚠️ ',''),"err"); return; }
+      const _antesAp=apSnap(ap);
       ap.nombre=nombre; ap.telefono=q('#e_tel').value.trim(); ap.fecha=q('#e_fecha').value||ap.fecha;
       ap.hora=hora.value||ap.hora; ap.horaFin=horaFin.value||ap.horaFin; ap.trabajadora=worker.value; ap.servicio=svc.value||ap.servicio;
       ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; ap.abonoTipo=abono?q('#e_abonoTipo').value:''; ap.abonoFecha=abono?(q('#e_abonoFecha').value||ap.fecha):''; ap.nota=q('#e_nota').value.trim(); if(ap.calColor) delete ap.calColor;
-      save(); logAct('editar','Editó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha} ${ap.hora}`); closeModal(); toast("Cita actualizada ✓","ok");
+      save(); logAct('editar','Editó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha} ${ap.hora}`,{kind:'ap',antes:_antesAp,despues:apSnap(ap)}); closeModal(); toast("Cita actualizada ✓","ok");
       if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
     };
-    const del=q('#e_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar la cita de <strong>${esc(ap.nombre||'')}</strong>?`,()=>{ DB.appointments=DB.appointments.filter(x=>x.id!==ap.id); save(); logAct('eliminar','Eliminó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha}`); toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
+    const del=q('#e_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar la cita de <strong>${esc(ap.nombre||'')}</strong>?`,()=>{ const _el=apSnap(ap); DB.appointments=DB.appointments.filter(x=>x.id!==ap.id); save(); logAct('eliminar','Eliminó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha}`,{kind:'ap',eliminado:_el}); toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
   },"wide");
 }
 function renderUpcoming(){
@@ -1795,7 +1837,7 @@ function renderUpcoming(){
     if(!isAdmin()){ toast("Solo la administradora puede eliminar citas","err"); return; }
     const a=DB.appointments.find(x=>x.id===b.dataset.delap);
     confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
-      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:''); renderAgenda(document.getElementById('main')); toast("Cita eliminada"); });
+      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:'',{kind:'ap',eliminado:apSnap(a)}); renderAgenda(document.getElementById('main')); toast("Cita eliminada"); });
   });
   host.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>sendReminder(DB.appointments.find(x=>x.id===b.dataset.wa)));
 }
@@ -1823,7 +1865,7 @@ function openDay(iso){
       if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
       const a=DB.appointments.find(x=>x.id===b.dataset.delday);
       confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
-        DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delday); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:'');
+        DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delday); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:'',{kind:'ap',eliminado:apSnap(a)});
         toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
     });
   },"wide");
@@ -1848,7 +1890,7 @@ function openGasto(preFecha){
       const valor=+q('#gs_valor').value||0; if(valor<=0){ toast("Escribe el valor del gasto","err"); return; }
       const g={ id:uid(), nombre:concepto, valor, metodo:q('#gs_metodo').value, tipo:q('#gs_tipo').value, fecha:q('#gs_fecha').value||todayISO(), nota:q('#gs_nota').value.trim(), ts:Date.now() };
       DB.gastos.push(g); save();
-      logAct('crear','Registró gasto',`${concepto} · ${COP(valor)} · ${g.metodo}`);
+      logAct('crear','Registró gasto',`${concepto} · ${COP(valor)} · ${g.metodo}`,{kind:'gasto',creado:gastoSnap(g)});
       closeModal(); toast("Gasto guardado ✓","ok");
       if(VIEW==='inicio') refreshKpis();
       if(VIEW==='registros') renderRegistros(document.getElementById('main'));
@@ -1878,7 +1920,7 @@ function openGastosDia(iso){
       document.querySelectorAll('#modalRoot [data-delg]').forEach(b=>b.onclick=()=>{
         const g=DB.gastos.find(x=>x.id===b.dataset.delg);
         confirmDelete(`¿Eliminar el gasto <strong>${esc(g?g.nombre:'')}</strong> (${COP(g?g.valor:0)})?`,()=>{
-          DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.delg); save(); logAct('eliminar','Eliminó gasto',g?`${g.nombre} · ${COP(g.valor)}`:'');
+          DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.delg); save(); logAct('eliminar','Eliminó gasto',g?`${g.nombre} · ${COP(g.valor)}`:'',{kind:'gasto',eliminado:gastoSnap(g)});
           toast("Gasto eliminado"); if(VIEW==='inicio') refreshKpis(); draw();
         });
       });
@@ -2232,12 +2274,12 @@ function renderRegistros(m){
     host.innerHTML=`<div class="table-wrap"><table>
       <thead><tr><th>Tipo</th><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th><th>Abono</th><th class="num">A cobrar</th><th></th></tr></thead>
       <tbody>${resHtml}${gasHtml}${gasFoot}${svcHtml}</tbody></table></div>`;
-    host.querySelectorAll('[data-delg2]').forEach(b=>b.onclick=()=>{ const g=DB.gastos.find(x=>x.id===b.dataset.delg2); confirmDelete(`¿Eliminar el gasto <strong>${esc(g?g.nombre:'')}</strong> (${COP(g?g.valor:0)})?`,()=>{ DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.delg2); save(); logAct('eliminar','Eliminó gasto',g?`${g.nombre} · ${COP(g.valor)}`:''); toast("Gasto eliminado"); renderRegistros(m); }); });
+    host.querySelectorAll('[data-delg2]').forEach(b=>b.onclick=()=>{ const g=DB.gastos.find(x=>x.id===b.dataset.delg2); confirmDelete(`¿Eliminar el gasto <strong>${esc(g?g.nombre:'')}</strong> (${COP(g?g.valor:0)})?`,()=>{ DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.delg2); save(); logAct('eliminar','Eliminó gasto',g?`${g.nombre} · ${COP(g.valor)}`:'',{kind:'gasto',eliminado:gastoSnap(g)}); toast("Gasto eliminado"); renderRegistros(m); }); });
     host.querySelectorAll('[data-editres]').forEach(b=>b.onclick=()=>openEditAppointment(b.dataset.editres));
     host.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openEditRecord(b.dataset.edit));
     host.querySelectorAll('[data-delr]').forEach(b=>b.onclick=()=>{
       openModal("Eliminar registro","⚠️","<p>¿Eliminar esta entrada? No se puede deshacer.</p>",[{label:"Sí, eliminar",cls:"btn-danger",id:"dr_ok"},{label:"Cancelar",cls:"btn-ghost",id:"dr_x"}],()=>{
-        q('#dr_x').onclick=closeModal; q('#dr_ok').onclick=()=>{ const rr=DB.serviceLog.find(x=>x.id===b.dataset.delr); DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.delr); save(); logAct('eliminar','Eliminó registro',rr?`${rr.cliente} · ${rr.servicio||'—'} · ${rr.date||''}`:''); closeModal(); toast("Registro eliminado"); drawReg(); };
+        q('#dr_x').onclick=closeModal; q('#dr_ok').onclick=()=>{ const rr=DB.serviceLog.find(x=>x.id===b.dataset.delr); const _el=svcSnap(rr); DB.serviceLog=DB.serviceLog.filter(x=>x.id!==b.dataset.delr); save(); logAct('eliminar','Eliminó registro',rr?`${rr.cliente} · ${rr.servicio||'—'} · ${rr.date||''}`:'',{kind:'svc',eliminado:_el}); closeModal(); toast("Registro eliminado"); drawReg(); };
       });
     });
   }
@@ -2266,13 +2308,14 @@ function openEditRecord(id){
     q('#e_x').onclick=closeModal;
     q('#e_save').onclick=()=>{
       const cliente=q('#e_cliente').value.trim(); if(!cliente){ toast("El cliente no puede ir vacío","err"); return; }
+      const _antes=svcSnap(r);
       r.date=q('#e_date').value||r.date; r.hora=q('#e_hora').value||''; r.horaFin=q('#e_horaFin').value||''; r.cedula=q('#e_cedula').value.trim(); r.cliente=cliente;
       r.celular=q('#e_cel').value.trim(); r.servicio=svc.value||r.servicio; r.tipo=q('#e_tipo').value;
       r.quienRealiza=q('#e_worker').value; r.valor=+valor.value||0; r.abono=+q('#e_abono').value||0;
       r.abonoTipo = r.abono>0 ? q('#e_abonoTipo').value : '';
       r.abonoFecha = r.abono>0 ? (q('#e_abonoFecha').value||r.date) : '';
       r.nota=q('#e_nota').value.trim(); r.aCobrar=Math.max(0,r.valor-r.abono); r.edited=true;
-      save(); logAct('editar','Editó registro',`${r.cliente} · ${r.servicio||'—'} · ${r.date||''}`); closeModal(); toast("Registro actualizado ✓","ok");
+      save(); logAct('editar','Editó registro',`${r.cliente} · ${r.servicio||'—'} · ${r.date||''}`,{kind:'svc',antes:_antes,despues:svcSnap(r)}); closeModal(); toast("Registro actualizado ✓","ok");
       if(VIEW==='registros') renderRegistros(document.getElementById('main'));
     };
   },"wide");
@@ -2280,7 +2323,78 @@ function openEditRecord(id){
 
 /* ============================ SUPERVISAR (bitácora) ============================ */
 let supUser='__all', supCat='__all', supSearch='';
+let supMonth=todayISO().slice(0,7), supDay='';   // mes del calendario · día seleccionado ('' = ninguno)
 function dayLabel(iso){ const d=new Date(iso+'T00:00'); if(iso===todayISO()) return 'Hoy'; if(iso===localISO(new Date(Date.now()-86400000))) return 'Ayer'; return d.toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'}); }
+/* --- Detalle completo de una acción (qué hizo / eliminó / reemplazó) --- */
+function actFmtVal(k,v){
+  if(v===undefined||v===null||v==='') return '<span style="color:var(--muted)">—</span>';
+  if(typeof v==='boolean') return v?'Sí':'No';
+  if(typeof v==='number' && /valor|abono|cobrar/i.test(k)) return COP(v);
+  if(/^hora/i.test(k)) return esc(hora12(v));
+  return esc(String(v));
+}
+function actMetaTable(obj, labels){
+  return `<table class="act-det-tbl"><tbody>${Object.keys(labels).map(k=>`<tr><td class="l">${labels[k]}</td><td>${actFmtVal(k,obj?obj[k]:null)}</td></tr>`).join('')}</tbody></table>`;
+}
+function actMetaChanges(antes, despues, labels){
+  const chg=Object.keys(labels).filter(k=>String((antes&&antes[k])!=null?antes[k]:'')!==String((despues&&despues[k])!=null?despues[k]:''));
+  if(!chg.length) return `<p class="page-sub" style="margin:0">No cambiaron los datos (quizá solo se reguardó).</p>`;
+  return `<table class="act-det-tbl"><thead><tr><th>Campo</th><th>Antes</th><th></th><th>Después</th></tr></thead><tbody>${chg.map(k=>`<tr><td class="l">${labels[k]}</td><td style="color:#c15b5b">${actFmtVal(k,antes?antes[k]:null)}</td><td style="text-align:center;color:var(--muted)">→</td><td style="color:#2f7a4f;font-weight:700">${actFmtVal(k,despues?despues[k]:null)}</td></tr>`).join('')}</tbody></table>`;
+}
+function renderActDetalle(a){
+  const d=new Date(a.ts);
+  const rolTxt=a.rol==='superadmin'?'Super Admin':(a.rol==='admin'?'Admin':(a.rol==='staff'?'Staff':'—'));
+  const catTxt=(ACT_CATS[a.cat]||{}).label||a.cat||'';
+  let h=`<div class="act-det-grid">
+      <div><span class="k">📅 Fecha</span> ${localISO(d)}</div>
+      <div><span class="k">🕐 Hora</span> ${d.toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</div>
+      <div><span class="k">👤 Usuaria</span> ${esc(a.user)} · ${esc(rolTxt)}</div>
+      <div><span class="k">🏷️ Acción</span> ${esc(a.title)} · ${esc(catTxt)}</div>
+    </div>`;
+  if(a.detail) h+=`<div class="act-det-line">📝 ${esc(a.detail)}</div>`;
+  const meta=a.meta;
+  if(meta){
+    const labels=ACT_LABELS[meta.kind]||{};
+    if(meta.eliminado) h+=`<div class="act-det-h" style="color:#c15b5b">🗑️ Se eliminó esto (todos sus datos):</div>${actMetaTable(meta.eliminado,labels)}`;
+    if(meta.creado)    h+=`<div class="act-det-h" style="color:#2f7a4f">➕ Se creó esto:</div>${actMetaTable(meta.creado,labels)}`;
+    if(meta.antes&&meta.despues) h+=`<div class="act-det-h" style="color:#2BA9C9">✏️ Lo que reemplazó (antes → después):</div>${actMetaChanges(meta.antes,meta.despues,labels)}`;
+  } else {
+    h+=`<p class="page-sub" style="margin:8px 0 0;font-size:12px">Esta acción se registró antes de la mejora de detalle. De ahora en adelante, ediciones y eliminaciones guardan todo (antes, después y lo borrado).</p>`;
+  }
+  return h;
+}
+/* --- Calendario del mes con lo que se hizo cada día --- */
+function supCalendarHTML(acts, ym){
+  const [y,mo]=ym.split('-').map(Number);
+  const byDay={};
+  acts.forEach(a=>{ const iso=localISO(new Date(a.ts)); if(iso.slice(0,7)===ym){ (byDay[iso]=byDay[iso]||[]).push(a); } });
+  const startDow=(new Date(y,mo-1,1).getDay()+6)%7;   // lunes=0
+  const days=new Date(y,mo,0).getDate();
+  const dows=['L','M','X','J','V','S','D'];
+  let cells='';
+  for(let i=0;i<startDow;i++) cells+=`<div class="supcal-cell empty"></div>`;
+  for(let dd=1; dd<=days; dd++){
+    const iso=ym+'-'+String(dd).padStart(2,'0');
+    const list=byDay[iso]||[];
+    const cats=[...new Set(list.map(a=>a.cat))].slice(0,5);
+    const dots=cats.map(c=>`<span class="supcal-dot" style="background:${(ACT_CATS[c]||{}).color||'#ccc'}"></span>`).join('');
+    cells+=`<button class="supcal-cell ${supDay===iso?'sel':''} ${iso===todayISO()?'today':''}" data-calday="${iso}" ${list.length?'':'disabled'}>
+      <span class="supcal-num">${dd}</span>
+      ${list.length?`<span class="supcal-cnt">${list.length}</span><span class="supcal-dots">${dots}</span>`:''}
+    </button>`;
+  }
+  const totalMes=Object.values(byDay).reduce((a,v)=>a+v.length,0);
+  return `<div class="card pad" style="margin-bottom:16px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <button class="btn btn-ghost btn-sm" id="supcal_prev">◀</button>
+      <div style="text-align:center"><div style="font-size:17px;font-weight:800">📅 ${mesLabel(ym)}</div><div class="page-sub" style="margin:0">${totalMes} movimiento(s)${supDay?` · viendo ${dayLabel(supDay)}`:''}</div></div>
+      <button class="btn btn-ghost btn-sm" id="supcal_next">▶</button>
+    </div>
+    <div class="supcal-dows">${dows.map(d=>`<div>${d}</div>`).join('')}</div>
+    <div class="supcal-grid">${cells}</div>
+    ${supDay?`<div style="margin-top:12px;text-align:center"><button class="btn btn-ghost btn-sm" id="supcal_all">Ver todos los días ✕</button></div>`:'<p class="page-sub" style="margin:10px 0 0;text-align:center;font-size:12px">Toca un día para ver solo lo que pasó ese día.</p>'}
+  </div>`;
+}
 function renderSupervisar(m){
   const acts=(DB.activity||[]).slice().sort((a,b)=>b.ts-a.ts);
   const today=todayISO();
@@ -2302,6 +2416,7 @@ function renderSupervisar(m){
     <h1 class="page-title">Supervisar actividad</h1>
     <p class="page-sub">Cada movimiento de cada usuaria: reservas, servicios, ediciones, cambios de nombre, eliminaciones y más.</p>
     ${statCards}
+    <div id="sup_cal"></div>
     <div class="card pad" style="margin-bottom:16px">
       <div class="field" style="margin-bottom:12px"><input id="sup_search" value="${esc(supSearch)}" placeholder="🔎 Buscar por usuaria, cliente, servicio…"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${userChips}</div>
@@ -2319,18 +2434,30 @@ function renderSupervisar(m){
   m.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{ supCat=b.dataset.sc; renderSupervisar(m); });
   document.getElementById('sup_csv').onclick=()=>exportActivityCSV();
   document.getElementById('sup_clear').onclick=()=>confirmDelete('¿Vaciar TODA la bitácora de actividad? No se puede deshacer.',()=>{ DB.activity=[]; save(); renderSupervisar(m); toast('Bitácora vaciada'); });
-  drawFeed();
+  const actMap={};
+  drawCal();
+  function drawCal(){
+    const host=document.getElementById('sup_cal'); if(!host) return;
+    host.innerHTML=supCalendarHTML(acts, supMonth);
+    const pv=document.getElementById('supcal_prev'); if(pv) pv.onclick=()=>{ supMonth=shiftMonth(supMonth,-1); drawCal(); };
+    const nx=document.getElementById('supcal_next'); if(nx) nx.onclick=()=>{ supMonth=shiftMonth(supMonth, 1); drawCal(); };
+    const al=document.getElementById('supcal_all'); if(al) al.onclick=()=>{ supDay=''; drawCal(); };
+    host.querySelectorAll('[data-calday]').forEach(b=>b.onclick=()=>{ supDay = (supDay===b.dataset.calday ? '' : b.dataset.calday); drawCal(); });
+    drawFeed();
+  }
   function drawFeed(){
     let list=acts.slice();
+    if(supDay) list=list.filter(a=>localISO(new Date(a.ts))===supDay);
     if(supUser!=='__all') list=list.filter(a=>a.user===supUser);
     if(supCat!=='__all') list=list.filter(a=>a.cat===supCat);
     if(supSearch){ const f=supSearch.toLowerCase(); list=list.filter(a=>((a.title||'')+' '+(a.detail||'')+' '+(a.user||'')).toLowerCase().includes(f)); }
     const LIM=400; const shown=list.slice(0,LIM);
-    const cnt=document.getElementById('sup_count'); if(cnt) cnt.textContent=list.length+' movimiento(s)'+(list.length>LIM?` · mostrando ${LIM}`:'');
+    const cnt=document.getElementById('sup_count'); if(cnt) cnt.textContent=list.length+' movimiento(s)'+(supDay?` · ${dayLabel(supDay)}`:'')+(list.length>LIM?` · mostrando ${LIM}`:'');
     const host=document.getElementById('sup_feed'); if(!host) return;
     if(!shown.length){ host.innerHTML=`<div class="empty"><span class="big">🛡️</span>No hay movimientos que coincidan.</div>`; return; }
     let html=''; let lastDay='';
     shown.forEach((a,idx)=>{
+      actMap[a.id]=a;
       const day=localISO(new Date(a.ts));
       if(day!==lastDay){ lastDay=day; html+=`<div class="act-day">${dayLabel(day)}</div>`; }
       const meta=ACT_CATS[a.cat]||ACT_CATS.editar;
@@ -2341,10 +2468,17 @@ function renderSupervisar(m){
           <div class="act-title">${esc(a.title)}</div>
           ${a.detail?`<div class="act-detail">${esc(a.detail)}</div>`:''}
           <div class="act-meta"><span class="act-user"><span class="act-ava">${initials(a.user)}</span>${esc(a.user)}</span>${rolTxt?` <span class="rolpill">${rolTxt}</span>`:''} · <span>${new Date(a.ts).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'})}</span></div>
+          <button class="act-det-toggle" data-tgl="${a.id}">🔎 Detalles ▾</button>
+          <div class="act-det-panel" id="detp_${a.id}" hidden></div>
         </div>
       </div>`;
     });
     host.innerHTML=html;
+    host.querySelectorAll('[data-tgl]').forEach(btn=>btn.onclick=()=>{
+      const id=btn.dataset.tgl; const panel=document.getElementById('detp_'+id); if(!panel) return;
+      if(panel.hidden){ if(!panel.dataset.filled){ panel.innerHTML=renderActDetalle(actMap[id]); panel.dataset.filled='1'; } panel.hidden=false; btn.textContent='🔼 Ocultar detalles'; }
+      else { panel.hidden=true; btn.textContent='🔎 Detalles ▾'; }
+    });
   }
 }
 function exportActivityCSV(){
@@ -2579,7 +2713,7 @@ function settingsGastos(p){
     p.querySelectorAll('[data-gm]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gm); if(g){ g.metodo=i.value; save(); } });
     p.querySelectorAll('[data-gf]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gf); if(g){ g.fecha=i.value; save(); } });
     p.querySelectorAll('[data-gnt]').forEach(i=>i.onchange=()=>{ const g=gById(i.dataset.gnt); if(g){ g.nota=i.value; save(); } });
-    p.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>{ const g=gById(b.dataset.gd); confirmDelete(`¿Eliminar el gasto <strong>${esc(g?g.nombre:'')}</strong>?`,()=>{ DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.gd); save(); logAct('eliminar','Eliminó gasto',g?g.nombre:''); draw(); }); });
+    p.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>{ const g=gById(b.dataset.gd); confirmDelete(`¿Eliminar el gasto <strong>${esc(g?g.nombre:'')}</strong>?`,()=>{ DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.gd); save(); logAct('eliminar','Eliminó gasto',g?g.nombre:'',{kind:'gasto',eliminado:gastoSnap(g)}); draw(); }); });
   }
   draw();
 }
@@ -2859,9 +2993,9 @@ function openClientForm(editId){
         DB.serviceLog.forEach(r=>{ if(!isImported(r) && (r.cliente||'').trim().toLowerCase()===o){ if(nameChanged) r.cliente=name; if(telChanged) r.celular=tel; } });
       }
       save();
-      if(!existing) logAct('crear','Agregó clienta',`${name}${tel?(' · '+tel):''}`);
-      else if(nameChanged) logAct('renombrar','Renombró clienta',`${oldName} → ${name}`);
-      else if(telChanged) logAct('editar','Editó clienta',`${name} · tel ${oldTel||'—'} → ${tel||'—'}`);
+      if(!existing) logAct('crear','Agregó clienta',`${name}${tel?(' · '+tel):''}`,{kind:'client',creado:{name,tel,notes}});
+      else if(nameChanged) logAct('renombrar','Renombró clienta',`${oldName} → ${name}`,{kind:'client',antes:{name:oldName,tel:oldTel,notes:''},despues:{name,tel,notes}});
+      else if(telChanged) logAct('editar','Editó clienta',`${name} · tel ${oldTel||'—'} → ${tel||'—'}`,{kind:'client',antes:{name,tel:oldTel,notes:''},despues:{name,tel,notes}});
       else logAct('editar','Editó clienta',name);
       closeModal();
       if(syncEnabled() && calUpdates.length) calUpdates.forEach(u=>pushAppointmentUpdate(u.a, u.oldNombre));
@@ -2870,7 +3004,7 @@ function openClientForm(editId){
       if(VIEW==='clientas') renderClientas(document.getElementById('main'));
       if(VIEW==='inicio') refreshKpis();
     };
-    const del=q('#cf_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar a la clienta <strong>${esc(existing.name||'')}</strong>?`,()=>{ DB.clients=DB.clients.filter(c=>c.id!==existing.id); save(); logAct('eliminar','Eliminó clienta',existing.name||''); closeModal(); toast("Clienta eliminada"); if(VIEW==='clientas') renderClientas(document.getElementById('main')); });
+    const del=q('#cf_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar a la clienta <strong>${esc(existing.name||'')}</strong>?`,()=>{ const _el=clientSnap(existing); DB.clients=DB.clients.filter(c=>c.id!==existing.id); save(); logAct('eliminar','Eliminó clienta',existing.name||'',{kind:'client',eliminado:_el}); closeModal(); toast("Clienta eliminada"); if(VIEW==='clientas') renderClientas(document.getElementById('main')); });
   });
 }
 

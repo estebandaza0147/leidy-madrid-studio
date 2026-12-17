@@ -1,5 +1,5 @@
 {
-  "version": "1.55.3",
+  "version": "1.56.0",
   "date": "2026-12-16",
-  "notes": "La hora de inicio/fin de cada servicio en la sección Registros también se muestra en formato normal AM/PM."
+  "notes": "Supervisar: nuevo calendario por días (toca un día para ver solo lo que pasó) y botón 'Detalles' en cada acción que muestra todo: fecha/hora exacta, usuaria, y en ediciones el antes→después, en eliminaciones todos los datos de lo borrado, y en creaciones lo creado."
 }
