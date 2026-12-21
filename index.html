@@ -489,7 +489,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.57.1";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.58.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -2078,7 +2078,7 @@ function renderStats(m){
   document.getElementById('st_from').onchange=e=>{ statFrom=e.target.value; statMode='custom'; reload(); };
   document.getElementById('st_to').onchange=e=>{ statTo=e.target.value; statMode='custom'; reload(); };
   m.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{ if(b.dataset.preset==='custom'){ statMode='custom'; } else setPreset(b.dataset.preset); reload(); });
-  renderComisiones(document.getElementById('comHost'),'semana');
+  renderComisiones(document.getElementById('comHost'),'filtro');
   if(chartReady() && nSvc) drawStatCharts(rows);
 }
 function mkChart(id,cfg){ const el=document.getElementById(id); if(!el) return;
@@ -3135,11 +3135,21 @@ function renderGanancias(m){
 /* ============================ COMISIONES ============================ */
 function weekRange(d){ const x=new Date(d); const dow=(x.getDay()+6)%7; const mon=new Date(x); mon.setDate(x.getDate()-dow); const sun=new Date(mon); sun.setDate(mon.getDate()+6); return [localISO(mon),localISO(sun)]; }
 function renderComisiones(host, period){
-  const now=new Date(); let from,to,label;
-  if(period==='semana'){ [from,to]=weekRange(now); label="Esta semana"; }
+  const now=new Date(); let from,to,label; let wFilter=null;
+  if(period==='filtro'){
+    from = statFrom || '0000-01-01';
+    to   = statTo   || '9999-12-31';
+    if(statWorker!=='__all') wFilter=statWorker;
+    label = (!statFrom&&!statTo) ? 'Todo el historial'
+          : (statFrom===statTo ? ('Día '+(statFrom?fmtNice(statFrom):''))
+          : ((statFrom?fmtNice(statFrom):'inicio')+' → '+(statTo?fmtNice(statTo):'hoy')));
+    if(wFilter) label += ' · '+wFilter.split(' ')[0];
+  }
+  else if(period==='semana'){ [from,to]=weekRange(now); label="Esta semana"; }
   else if(period==='mes'){ from=todayISO().slice(0,7)+'-01'; to=todayISO().slice(0,7)+'-31'; label="Este mes"; }
   else if(period==='anterior'){ const d=new Date(now.getFullYear(),now.getMonth()-1,1); const mk=localISO(d).slice(0,7); from=mk+'-01'; to=mk+'-31'; label="Mes pasado"; }
-  const rows=DB.serviceLog.filter(r=>r.date>=from && r.date<=to);
+  let rows=DB.serviceLog.filter(r=>(r.date||'')>=from && (r.date||'')<=to);
+  if(wFilter) rows=rows.filter(r=>r.quienRealiza===wFilter);
   const byW={};
   rows.forEach(r=>{ const w=workerByName(r.quienRealiza); const part=w?w.participation:0;
     byW[r.quienRealiza]=byW[r.quienRealiza]||{n:0,bruto:0,com:0,p:part,owner:isOwner(w)};
@@ -3147,7 +3157,7 @@ function renderComisiones(host, period){
   const totalCom=Object.values(byW).reduce((a,v)=>a+v.com,0);
   host.innerHTML=`
     <div class="settings-tabs" style="margin-bottom:14px">
-      ${['semana','mes','anterior'].map(p=>`<button data-per="${p}" class="${p===period?'active':''}">${p==='semana'?'Esta semana':p==='mes'?'Este mes':'Mes pasado'}</button>`).join("")}
+      ${['filtro','semana','mes','anterior'].map(p=>`<button data-per="${p}" class="${p===period?'active':''}">${p==='filtro'?'📍 Según filtro de arriba':p==='semana'?'Esta semana':p==='mes'?'Este mes':'Mes pasado'}</button>`).join("")}
     </div>
     ${Object.keys(byW).length?`<div class="table-wrap"><table>
       <thead><tr><th>Trabajadora</th><th class="num">Servicios</th><th class="num">Producido</th><th class="num">%</th><th class="num">Comisión a pagar</th></tr></thead>

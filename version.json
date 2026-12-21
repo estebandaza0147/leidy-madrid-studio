@@ -1,5 +1,5 @@
 {
-  "version": "1.57.1",
-  "date": "2026-12-16",
-  "notes": "Supervisar ahora registra también cuando una usuaria entra a cada sección (Inicio, Agenda, Clientas, Estadísticas, Ganancias, Registros, Supervisar, Ajustes), con la categoría '🧭 Navegó' para filtrarla o excluirla. El historial se amplió a 6000 movimientos."
+  "version": "1.58.0",
+  "date": "2026-12-21",
+  "notes": "Estadísticas: la sección 'Comisiones a pagar' ahora tiene la pestaña '📍 Según filtro de arriba', que respeta la trabajadora y el rango de fechas que elegiste arriba. Así, si seleccionas a una trabajadora con un rango personalizado, abajo te aparece esa misma trabajadora y ese mismo rango actualizado. Se mantienen las pestañas rápidas Esta semana / Este mes / Mes pasado para ver a todas."
 }
