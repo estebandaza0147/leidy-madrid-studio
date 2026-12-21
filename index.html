@@ -489,7 +489,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.58.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.59.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1120,7 +1120,7 @@ function openIngresosDetails(){
     const mismoDia = abF===r.date;
     return `<tr${wrowAttr(workerHex(r.quienRealiza))}>
       <td>${esc(r.cliente)||'—'}</td>
-      <td>${esc(r.servicio)||'—'}${notaLine(r)}</td>
+      <td>${svcLabel(r)||'—'}${notaLine(r)}</td>
       <td class="num"><strong>${COP(r.valor||0)}</strong></td>
       <td>${ab>0?`${COP(ab)}<br>${metodo(r.abonoTipo||r.tipo)}${abFtxt?`<br><span style="font-size:11px;color:var(--muted)">el ${abFtxt}${mismoDia?'':' (otro día)'}</span>`:''}`:'<span style="color:var(--muted)">Sin abono</span>'}</td>
       <td>${rest>0?`${COP(rest)}<br>${metodo(r.tipo)}`:'<span style="color:var(--muted)">$0</span>'}</td>
@@ -1410,6 +1410,20 @@ function openRegisterService(){
     mountServiceForm(document.querySelector('#modalRoot #svcFormHostModal'), ()=>{ closeModal(); refreshKpis(); });
   },"wide");
 }
+/* 🚫 NO VINO: la clienta no asistió y pierde el abono. El abono perdido se cuenta como
+   "producido" de la trabajadora (su comisión sale de su participación % sobre ese abono).
+   Crea un registro marcado noVino con valor = abono y nada por cobrar. */
+function crearNoVino(d){
+  const v=Math.max(0, +d.abonoValor||0);
+  const rec={ id:uid(), date:d.date, hora:d.hora||'', horaFin:d.horaFin||'', cedula:'',
+    cliente:d.cliente, celular:d.celular||'', servicio:d.servicio||'(cita)', tipo:d.abonoTipo||'',
+    valor:v, abono:v, abonoTipo:d.abonoTipo||'', abonoFecha:d.abonoFecha||d.date, aCobrar:0,
+    quienRealiza:d.worker, nota:d.nota||'', noVino:true, createdBy:CURRENT.name, ts:Date.now(), synced:false };
+  DB.serviceLog.push(rec); return rec;
+}
+/* Nombre del servicio con distintivo si fue un "no vino". */
+function svcLabel(r){ if(!r) return ''; const base=esc(r.servicio||'');
+  return base+(r.noVino?' <span class="tag" style="background:#ffe3e3;color:#c92a2a;font-size:10px;font-weight:700">🚫 NO VINO</span>':''); }
 function mountServiceForm(host, onSaved){
   host.innerHTML=`
   <div class="form-grid" style="margin-top:14px">
@@ -1428,6 +1442,12 @@ function mountServiceForm(host, onSaved){
     <div class="field" id="f_abonoTipoWrap" style="display:none"><label class="lab">¿Abono en…?</label><select id="f_abonoTipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
     <div class="field"><label class="lab">Valor a cobrar a la clienta</label><input id="f_cobrar" class="readonly money-big" readonly value="$ 0"></div>
   </div>
+  <div class="chips" style="margin-top:12px">
+    <button type="button" class="chip" id="f_novino">🚫 La clienta NO VINO (pierde el abono)</button>
+  </div>
+  <div id="f_novinoHint" class="color-preview" style="margin-top:8px;display:none;background:#fff0f0;border-color:#ffc9c9">
+    <span style="font-size:18px">🚫</span> <span>La clienta no asistió. Solo se registra el <strong>abono perdido</strong> arriba, que se le acredita a la trabajadora como producido (su comisión = su % sobre ese abono).</span>
+  </div>
   <div class="field" style="margin-top:14px"><label class="lab">📝 Notas (opcional)</label><textarea id="f_nota" rows="2" placeholder="Detalle del servicio o de la cliente… (ej: diseño personalizado, uñas frágiles, próxima cita en 3 semanas)" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical"></textarea></div>
   <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
     <button class="btn btn-rose" id="svcSave">💾 Guardar</button>
@@ -1436,9 +1456,12 @@ function mountServiceForm(host, onSaved){
   const rowsHost=host.querySelector('#svcRows'), abono=host.querySelector('#f_abono'), cobrar=host.querySelector('#f_cobrar');
   const abTipo=host.querySelector('#f_abonoTipo'), abTipoWrap=host.querySelector('#f_abonoTipoWrap');
   const fHora=host.querySelector('#f_hora'), fHoraFin=host.querySelector('#f_horaFin');
-  let loadedCitaId=null;
+  const fNoVino=host.querySelector('#f_novino'), fNoVinoHint=host.querySelector('#f_novinoHint');
+  let loadedCitaId=null, noVinoOn=false;
   function toggleAbonoTipo(){ abTipoWrap.style.display=(+abono.value>0)?'':'none'; }
-  function recalc(){ let sum=0; rowsHost.querySelectorAll('.r_valor').forEach(i=>sum+=+i.value||0); cobrar.value=COP(Math.max(0,sum-(+abono.value||0))); toggleAbonoTipo(); }
+  function recalc(){ if(noVinoOn){ cobrar.value='🚫 No vino'; toggleAbonoTipo(); return; }
+    let sum=0; rowsHost.querySelectorAll('.r_valor').forEach(i=>sum+=+i.value||0); cobrar.value=COP(Math.max(0,sum-(+abono.value||0))); toggleAbonoTipo(); }
+  function setNoVino(v){ noVinoOn=v; fNoVino.classList.toggle('on',v); fNoVino.classList.toggle('abono-no',v); fNoVinoHint.style.display=v?'':'none'; recalc(); }
   function loadCitaIntoForm(name){
     const c=findCitaForClient(name); if(!c) return;
     const first=rowsHost.querySelector('.svc-row');
@@ -1491,6 +1514,7 @@ function mountServiceForm(host, onSaved){
   addRow(); // primera fila
   host.querySelector('#svcAddRow').onclick=()=>addRow();
   abono.oninput=recalc;
+  fNoVino.onclick=()=>setNoVino(!noVinoOn);
   // Al poner la hora de inicio, calcula la hora final con la duración del 1er servicio (si está vacía)
   fHora.onchange=()=>{ if(fHora.value && !fHoraFin.value){ const first=rowsHost.querySelector('.r_svc'); const dur=first&&first.value?durationOf(first.value):60; fHoraFin.value=addMinutes(fHora.value,dur); } };
   const onPickClient=(name)=>loadCitaIntoForm(name);
@@ -1500,6 +1524,31 @@ function mountServiceForm(host, onSaved){
   host.querySelector('#svcSave').onclick=()=>{
     const cliente=host.querySelector('#f_cliente').value.trim();
     if(!cliente){ toast("Escribe el nombre de la clienta","err"); return; }
+    if(noVinoOn){
+      const firstRow=rowsHost.querySelector('.svc-row');
+      const servicio=firstRow?firstRow.querySelector('.r_svc').value:'';
+      const worker=firstRow?firstRow.querySelector('.r_worker').value:'';
+      if(!worker){ toast("Indica la trabajadora que pierde el cupo","err"); return; }
+      const abonoV=+abono.value||0;
+      if(abonoV<=0){ toast("Escribe el abono que la clienta perdió","err"); return; }
+      const date=host.querySelector('#f_date').value||todayISO();
+      const celular=host.querySelector('#f_cel').value.trim();
+      const nota=host.querySelector('#f_nota').value.trim();
+      const lc = loadedCitaId ? DB.appointments.find(a=>a.id===loadedCitaId) : null;
+      const abFecha = lc ? (lc.abonoFecha||date) : date;
+      const rec=crearNoVino({cliente, celular, servicio:servicio||'(cita)', worker, abonoValor:abonoV, abonoTipo:(+abono.value>0?abTipo.value:''), abonoFecha:abFecha, date, hora:fHora.value||'', horaFin:fHoraFin.value||'', nota});
+      if(lc){ lc.atendida=true; lc.estado='no_vino'; }
+      else { const nk=cliente.trim().toLowerCase();
+        const cand=DB.appointments.filter(x=>!x.atendida && (+x.abonoValor||0)>0 && (x.nombre||'').trim().toLowerCase()===nk);
+        let best=null,bestDiff=8; cand.forEach(x=>{ const diff=Math.abs((new Date((x.fecha||date)+'T00:00')-new Date(date+'T00:00'))/86400000); if(diff<bestDiff){bestDiff=diff;best=x;} });
+        if(best){ best.atendida=true; best.estado='no_vino'; } }
+      upsertClient(cliente, celular); save();
+      logAct('crear','Marcó NO VINO (perdió abono)',`${cliente} · ${servicio||'—'} · perdió ${COP(abonoV)} → ${worker}`,{kind:'svc',creados:[svcSnap(rec)]});
+      pushService(rec);
+      toast("Registrado: no vino, abono perdido ✓","ok");
+      if(onSaved) onSaved(); else { renderTodayTable(); refreshKpis(); }
+      return;
+    }
     const rows=[...rowsHost.querySelectorAll('.svc-row')];
     const servicios=[];
     rows.forEach(r=>{
@@ -1606,7 +1655,7 @@ function renderTodayTable(){
       const w=workerByName(r.quienRealiza); const c=w&&w.color?WORKER_COLORS[w.color]:'var(--muted)';
       return `<tr${wrowAttr(workerHex(r.quienRealiza))}>
         <td><strong>${esc(r.cliente)}</strong>${r.celular?`<br><span style="font-size:11px;color:var(--muted)">${esc(r.celular)}</span>`:''}</td>
-        <td>${esc(r.servicio)}${notaLine(r)}</td>
+        <td>${svcLabel(r)}${notaLine(r)}</td>
         <td><span class="worker-dot" style="background:${c}"></span>${esc(r.quienRealiza)}</td>
         <td><span class="tag ${r.tipo==='EFECTIVO'?'tag-ef':'tag-tr'}">${esc(r.tipo)}</span></td>
         <td class="num">${COP(r.valor)}</td>
@@ -1794,6 +1843,8 @@ function openEditAppointment(id){
     <div class="field" style="margin-top:14px"><label class="lab">📝 Nota (opcional)</label><textarea id="e_nota" rows="2" placeholder="Algo para recordar de la cliente o la cita…" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical">${esc(ap.nota||'')}</textarea></div>`;
   const foot=[{label:"💾 Guardar cambios",cls:"btn-rose",id:"e_save"}];
   if(isAdmin()) foot.unshift({label:"🗑️ Eliminar",cls:"btn-danger",id:"e_del"});
+  const puedeNoVino = ap.abono && (+ap.abonoValor||0)>0 && !ap.atendida && ap.trabajadora;
+  if(puedeNoVino) foot.push({label:"🚫 No vino",cls:"btn-gold",id:"e_novino"});
   foot.push({label:"Cerrar",cls:"btn-ghost",id:"e_x"});
   openModal("Editar cita","✏️",body,foot,()=>{
     const svc=q('#e_svc'),valor=q('#e_valor'),worker=q('#e_worker'),hora=q('#e_hora'),horaFin=q('#e_horaFin'),abNo=q('#eab_no'),abSi=q('#eab_si'),abWrap=q('#eabonoWrap'),abVal=q('#e_abonoVal'),prev=q('#ecolorPrev');
@@ -1820,6 +1871,17 @@ function openEditAppointment(id){
       if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
     };
     const del=q('#e_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar la cita de <strong>${esc(ap.nombre||'')}</strong>?`,()=>{ const _el=apSnap(ap); DB.appointments=DB.appointments.filter(x=>x.id!==ap.id); save(); logAct('eliminar','Eliminó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha}`,{kind:'ap',eliminado:_el}); toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
+    const nv=q('#e_novino'); if(nv) nv.onclick=()=>confirmDelete(
+      `🚫 <strong>${esc(ap.nombre||'')}</strong> no vino.<br>Pierde el abono de <strong>${COP(+ap.abonoValor||0)}</strong>, que se le acredita a <strong>${esc(ap.trabajadora||'—')}</strong> como producido (comisión = su % sobre ese abono).<br><br>¿Confirmar?`,
+      ()=>{
+        const rec=crearNoVino({cliente:ap.nombre, celular:ap.telefono, servicio:ap.servicio, worker:ap.trabajadora, abonoValor:ap.abonoValor, abonoTipo:ap.abonoTipo, abonoFecha:ap.abonoFecha, date:ap.fecha, hora:ap.hora, horaFin:ap.horaFin, nota:ap.nota});
+        ap.atendida=true; ap.estado='no_vino';
+        save();
+        logAct('crear','Marcó NO VINO (perdió abono)',`${ap.nombre} · ${ap.servicio||'—'} · perdió ${COP(+ap.abonoValor||0)} → ${ap.trabajadora}`,{kind:'svc',creados:[svcSnap(rec)]});
+        pushService(rec);
+        closeModal(); toast("Registrado: no vino, abono perdido ✓","ok");
+        if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
+      });
   },"wide");
 }
 function renderUpcoming(){
@@ -2243,7 +2305,7 @@ function renderRegistros(m){
         <td>${r.date||'—'}</td>
         <td style="white-space:nowrap">${horaTxt||'<span style="color:var(--muted)">—</span>'}</td>
         <td><strong>${esc(r.cliente)}</strong>${isImported(r)?' <span class="tag" style="background:var(--cream);color:var(--muted);font-size:10px">importado</span>':''}${r.celular?`<br><span style="font-size:11px;color:var(--muted)">${esc(r.celular)}</span>`:''}</td>
-        <td>${esc(r.servicio)}${notaLine(r)}</td>
+        <td>${svcLabel(r)}${notaLine(r)}</td>
         <td>${esc(r.quienRealiza)}</td>
         <td class="num">${COP(r.valor)}</td>
         <td>${abonoCell}</td>
@@ -2973,7 +3035,7 @@ function openClient(name){
       const futura=a.fecha>=todayISO();
       return `<tr><td>${new Date(a.fecha+'T00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'2-digit'})}</td><td>${esc(a.hora||'')}</td><td>${esc(a.servicio)}</td><td><span class="worker-dot" style="background:${WORKER_COLOR_HEX[appointmentColor(a)]}"></span>${esc(a.trabajadora||'')}</td><td>${abonoCitaBadge(a)}</td><td>${futura?'<span class="tag" style="background:#eef7f0;color:#3c8c5e">Próxima</span>':'<span class="tag" style="background:var(--cream);color:var(--muted)">Pasada</span>'}</td></tr>`;}).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Aún no tiene citas agendadas.</div>'}
     <h3 style="margin:18px 0 10px;font-size:16px">💅 Historial de servicios <span class="pill-count">${hist.length}</span></h3>
-    ${hist.length?`<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th></tr></thead><tbody>${hist.map(r=>`<tr${wrowAttr(workerHex(r.quienRealiza))}><td>${r.date}</td><td>${esc(r.servicio)}${notaLine(r)}</td><td>${esc(r.quienRealiza)}</td><td class="num">${COP(r.valor)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Sin servicios registrados aún.</div>'}`;
+    ${hist.length?`<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th></tr></thead><tbody>${hist.map(r=>`<tr${wrowAttr(workerHex(r.quienRealiza))}><td>${r.date}</td><td>${svcLabel(r)}${notaLine(r)}</td><td>${esc(r.quienRealiza)}</td><td class="num">${COP(r.valor)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty" style="padding:22px">Sin servicios registrados aún.</div>'}`;
   const foot=[{label:"✏️ Editar",cls:"btn-ghost",id:"cli_edit"},{label:"📅 Agendar cita",cls:"btn-gold",id:"cli_cita"},{label:"📲 WhatsApp",cls:"btn-rose",id:"cli_wa"},{label:"Cerrar",cls:"btn-ghost",id:"cli_x"}];
   openModal(name,"💗",body,foot,()=>{
     q('#cli_x').onclick=closeModal; q('#cli_wa').onclick=()=>reactivar(name);
