@@ -489,7 +489,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.61.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.62.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1944,13 +1944,16 @@ function openEditAppointment(id){
       const conf=findConflict(worker.value, q('#e_fecha').value||ap.fecha, hora.value, horaFin.value, ap.id);
       if(conf){ toast(conflictMsg(conf).replace('⚠️ ',''),"err"); return; }
       const _antesAp=apSnap(ap);
+      const _oldNombre=ap.nombre, _oldFecha=ap.fecha, _oldHora=ap.hora;
       ap.nombre=nombre; ap.telefono=q('#e_tel').value.trim(); ap.fecha=q('#e_fecha').value||ap.fecha;
       ap.hora=hora.value||ap.hora; ap.horaFin=horaFin.value||ap.horaFin; ap.trabajadora=worker.value; ap.servicio=svc.value||ap.servicio;
       ap.valor=+valor.value||0; ap.abono=abono; ap.abonoValor=abono?(+abVal.value||0):0; ap.abonoTipo=abono?q('#e_abonoTipo').value:''; ap.abonoFecha=abono?(q('#e_abonoFecha').value||ap.fecha):''; ap.nota=q('#e_nota').value.trim(); if(ap.calColor) delete ap.calColor;
-      save(); logAct('editar','Editó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha} ${ap.hora}`,{kind:'ap',antes:_antesAp,despues:apSnap(ap)}); closeModal(); toast("Cita actualizada ✓","ok");
+      save(); logAct('editar','Editó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha} ${ap.hora}`,{kind:'ap',antes:_antesAp,despues:apSnap(ap)});
+      pushAppointmentUpdate(ap, _oldNombre, _oldFecha, _oldHora);
+      closeModal(); toast("Cita actualizada ✓","ok");
       if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis();
     };
-    const del=q('#e_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar la cita de <strong>${esc(ap.nombre||'')}</strong>?`,()=>{ const _el=apSnap(ap); DB.appointments=DB.appointments.filter(x=>x.id!==ap.id); save(); logAct('eliminar','Eliminó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha}`,{kind:'ap',eliminado:_el}); toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
+    const del=q('#e_del'); if(del) del.onclick=()=>confirmDelete(`¿Eliminar la cita de <strong>${esc(ap.nombre||'')}</strong>?`,()=>{ const _el=apSnap(ap); pushAppointmentDelete(ap); DB.appointments=DB.appointments.filter(x=>x.id!==ap.id); save(); logAct('eliminar','Eliminó cita',`${ap.nombre} · ${ap.servicio||'—'} · ${ap.fecha}`,{kind:'ap',eliminado:_el}); toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
     const nv=q('#e_novino'); if(nv) nv.onclick=()=>confirmDelete(
       `🚫 <strong>${esc(ap.nombre||'')}</strong> no vino.<br>Pierde el abono de <strong>${COP(+ap.abonoValor||0)}</strong>, que se le acredita a <strong>${esc(ap.trabajadora||'—')}</strong> como producido (comisión = su % sobre ese abono).<br><br>¿Confirmar?`,
       ()=>{
@@ -1986,7 +1989,7 @@ function renderUpcoming(){
     if(!isAdmin()){ toast("Solo la administradora puede eliminar citas","err"); return; }
     const a=DB.appointments.find(x=>x.id===b.dataset.delap);
     confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
-      DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:'',{kind:'ap',eliminado:apSnap(a)}); renderAgenda(document.getElementById('main')); toast("Cita eliminada"); });
+      pushAppointmentDelete(a); DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delap); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:'',{kind:'ap',eliminado:apSnap(a)}); renderAgenda(document.getElementById('main')); toast("Cita eliminada"); });
   });
   host.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>sendReminder(DB.appointments.find(x=>x.id===b.dataset.wa)));
 }
@@ -2014,7 +2017,7 @@ function openDay(iso){
       if(!isAdmin()){ toast("Solo la administradora puede eliminar","err"); return; }
       const a=DB.appointments.find(x=>x.id===b.dataset.delday);
       confirmDelete(`¿Eliminar la cita de <strong>${esc(a?a.nombre:'')}</strong>?`,()=>{
-        DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delday); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:'',{kind:'ap',eliminado:apSnap(a)});
+        pushAppointmentDelete(a); DB.appointments=DB.appointments.filter(x=>x.id!==b.dataset.delday); save(); logAct('eliminar','Eliminó cita',a?`${a.nombre} · ${a.servicio||'—'} · ${a.fecha||''}`:'',{kind:'ap',eliminado:apSnap(a)});
         toast("Cita eliminada"); if(VIEW==='agenda') renderAgenda(document.getElementById('main')); if(VIEW==='inicio') refreshKpis(); });
     });
   },"wide");
@@ -3397,10 +3400,14 @@ function pushService(r){ if(!syncEnabled())return; gasPost(svcPayload(r)).then((
 function pushAppointment(a){ if(!syncEnabled())return; gasPost(apPayload(a)).then(()=>{ a.synced=true; save(); updateSyncBadge(); }).catch(()=>{}); }
 /* Id del evento de Calendar (citas traídas de Google: id = 'gcal-<eventId>') */
 function apEventId(a){ return (a&&a.id&&a.id.indexOf('gcal-')===0) ? a.id.slice(5) : ''; }
-function apUpdatePayload(a, oldNombre){ const col=appointmentColor(a);
-  return {action:"updateAppointment", record:Object.assign({}, a, {oldNombre:oldNombre||a.nombre, eventId:apEventId(a), color:col, colorId:WORKER_GCAL[col]||'7'})}; }
-/* Actualiza (no crea) el evento ya existente en Google Calendar, p. ej. al corregir el teléfono. */
-function pushAppointmentUpdate(a, oldNombre){ if(!syncEnabled())return; gasPost(apUpdatePayload(a, oldNombre)).catch(()=>{}); }
+function apUpdatePayload(a, oldNombre, oldFecha, oldHora){ const col=appointmentColor(a);
+  return {action:"updateAppointment", record:Object.assign({}, a, {oldNombre:oldNombre||a.nombre, oldFecha:oldFecha||a.fecha, oldHora:oldHora||a.hora, lmsId:a.id, eventId:apEventId(a), color:col, colorId:WORKER_GCAL[col]||'7'})}; }
+/* Actualiza (no crea) el evento ya existente en Google Calendar: mueve fecha/hora, título, color.
+   Pasa la fecha/hora ANTERIOR para poder encontrar el evento aunque se haya cambiado el día. */
+function pushAppointmentUpdate(a, oldNombre, oldFecha, oldHora){ if(!syncEnabled())return; gasPost(apUpdatePayload(a, oldNombre, oldFecha, oldHora)).catch(()=>{}); }
+/* Borra el evento de Google Calendar cuando se elimina la cita en la app. */
+function apDeletePayload(a){ return {action:"deleteAppointment", record:Object.assign({}, a, {lmsId:a.id, eventId:apEventId(a)})}; }
+function pushAppointmentDelete(a){ if(!a||!syncEnabled())return; gasPost(apDeletePayload(a)).catch(()=>{}); }
 function pendingCount(){ return DB.serviceLog.filter(r=>!r.synced).length + DB.appointments.filter(a=>!a.synced).length; }
 function syncPending(manual){
   if(!syncConfigured()){ if(manual) toast("Primero configura el enlace de Google en Ajustes","err"); return; }

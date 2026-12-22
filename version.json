@@ -1,5 +1,5 @@
 {
-  "version": "1.61.0",
+  "version": "1.62.0",
   "date": "2026-12-21",
-  "notes": "Reservar Cita: ahora puedes agendar 2 servicios en la misma cita. Con el botón '＋ Agregar otro servicio' aparece un segundo bloque con su propio servicio, trabajadora, hora inicio/fin, valor y su propio abono (por si cada servicio lleva trabajadora distinta, como cejas con una y secado con otra). Al guardar se crean 2 citas separadas con la misma clienta, fecha y teléfono, así el calendario, los cruces de horario, el 'No vino' y la sincronización con Google Calendar siguen funcionando igual. Cada servicio puede tener su propio abono."
+  "notes": "IMPORTANTE (requiere volver a desplegar el Apps Script): ahora al EDITAR una cita (cambiar día, hora, trabajadora o color) el cambio se refleja solo en Google Calendar, y al BORRAR una cita también se borra de Google Calendar. Antes editar una cita no avisaba nada a Google y el evento quedaba en el día viejo. Cada evento queda marcado con el ID de la cita para encontrarlo exacto (sin duplicados), y el servidor ahora sí mueve el evento de día/hora. Pega el nuevo Code.gs en el Apps Script y vuelve a Implementar."
 }

@@ -26,6 +26,7 @@ function doPost(e){
     if(data.action === 'service')             res = guardarServicio(data.record);
     else if(data.action === 'appointment')    res = crearCita(data.record);
     else if(data.action === 'updateAppointment') res = actualizarCita(data.record);
+    else if(data.action === 'deleteAppointment') res = borrarCita(data.record);
     else if(data.action === 'batch')          res = guardarLote(data.records);
     else if(data.action === 'rebuild')        res = reconstruir(data.records, data.gastos);
     else if(data.action === 'gastosSync')     res = guardarGastos(data.gastos);
@@ -224,45 +225,81 @@ function crearCita(a){
             : (a.color === 'grape')    ? '3'
             : '7'; // peacock / sin abono
   ev.setColor(color);
+  // Marca el evento con el ID de la cita para poder encontrarlo luego al editar/borrar (emparejamiento exacto).
+  if(a.id){ try{ ev.setTag('lmsId', String(a.id)); }catch(e){} }
   return {ok:true, eventId: ev.getId()};
 }
 
-/* Actualiza un evento YA creado en el Calendar (no crea uno nuevo), por ejemplo
-   al corregir el teléfono o el nombre de una clienta desde la sección Clientas.
-   Busca por eventId exacto (citas traídas de Google) y, si no, por fecha/hora +
-   nombre anterior. Solo cambia el título y la descripción; no mueve la hora. */
-function actualizarCita(a){
+/* Busca el evento de una cita en el Calendar. Prioridad:
+   1) eventId exacto (citas traídas de Google).
+   2) Tag 'lmsId' (ID de la cita) alrededor de la fecha/hora de búsqueda.
+   3) Nombre anterior alrededor de la fecha/hora de búsqueda.
+   searchFecha/searchHora deben ser la fecha/hora ANTERIOR al editar, para encontrar
+   el evento aunque se haya movido de día. */
+function buscarEventoCita(a, searchFecha, searchHora){
   var cal = CalendarApp.getDefaultCalendar();
-  var evs = [];
   var eid = a.eventId || '';
-  if(eid){
-    try{ var one = cal.getEventById(eid); if(one) evs.push(one); }catch(err){}
-  }
-  if(!evs.length && a.fecha){
-    var ini = new Date(a.fecha + 'T' + (a.hora || '09:00') + ':00');
-    var w0 = new Date(ini.getTime() - 120*60000);
-    var w1 = new Date(ini.getTime() + 120*60000);
-    var cand = cal.getEvents(w0, w1);
-    var match = (a.oldNombre || a.nombre || '').trim().toLowerCase();
+  if(eid){ try{ var one = cal.getEventById(eid); if(one) return one; }catch(err){} }
+  if(!searchFecha) return null;
+  var ini = new Date(searchFecha + 'T' + (searchHora || '09:00') + ':00');
+  if(isNaN(ini.getTime())) return null;
+  var w0 = new Date(ini.getTime() - 180*60000);
+  var w1 = new Date(ini.getTime() + 180*60000);
+  var cand = cal.getEvents(w0, w1);
+  var lmsId = a.lmsId || a.id || '';
+  if(lmsId){
     for(var i=0;i<cand.length;i++){
-      var t = (cand[i].getTitle()||'').toLowerCase();
-      if(match && t.indexOf(match) === 0) evs.push(cand[i]);
+      try{ if(String(cand[i].getTag('lmsId')) === String(lmsId)) return cand[i]; }catch(e){}
     }
   }
-  if(!evs.length) return {ok:true, updated:0};
-  var count = 0;
-  for(var j=0;j<evs.length;j++){
-    var ev = evs[j];
-    ev.setTitle((a.nombre||'Cita') + ' — ' + (a.servicio||''));
-    var desc = 'Tel: ' + (a.telefono||'') +
-               '\nTrabajadora: ' + (a.trabajadora||'') +
-               '\nAbono: ' + abonoTexto(a) +
-               (a.nota ? '\nNota: ' + a.nota : '') +
-               '\nAgendado en Leidy Madrid Studio';
-    ev.setDescription(desc);
-    count++;
+  var match = (a.oldNombre || a.nombre || '').trim().toLowerCase();
+  if(match){
+    for(var k=0;k<cand.length;k++){
+      var t = (cand[k].getTitle()||'').toLowerCase();
+      if(t.indexOf(match) === 0) return cand[k];
+    }
   }
-  return {ok:true, updated:count};
+  return null;
+}
+
+/* Actualiza un evento YA creado en el Calendar (no crea uno nuevo): mueve fecha/hora,
+   cambia título, descripción y color. Busca el evento por su ID alrededor de la
+   fecha ANTERIOR (a.oldFecha/a.oldHora), así funciona aunque se cambie el día. */
+function actualizarCita(a){
+  var ev = buscarEventoCita(a, a.oldFecha || a.fecha, a.oldHora || a.hora);
+  if(!ev) return {ok:true, updated:0};
+  // Mover fecha/hora al nuevo valor
+  if(a.fecha){
+    try{
+      var ini = new Date(a.fecha + 'T' + (a.hora || '09:00') + ':00');
+      var fin = a.horaFin ? new Date(a.fecha + 'T' + a.horaFin + ':00') : new Date(ini.getTime() + 60*60*1000);
+      if(fin <= ini) fin = new Date(ini.getTime() + 60*60*1000);
+      if(!isNaN(ini.getTime())) ev.setTime(ini, fin);
+    }catch(e){}
+  }
+  ev.setTitle((a.nombre||'Cita') + ' — ' + (a.servicio||''));
+  var desc = 'Tel: ' + (a.telefono||'') +
+             '\nTrabajadora: ' + (a.trabajadora||'') +
+             '\nAbono: ' + abonoTexto(a) +
+             (a.nota ? '\nNota: ' + a.nota : '') +
+             '\nAgendado en Leidy Madrid Studio';
+  ev.setDescription(desc);
+  var color = a.colorId ? String(a.colorId)
+            : (a.color === 'flamingo') ? '4'
+            : (a.color === 'grape')    ? '3'
+            : '7';
+  try{ ev.setColor(color); }catch(e){}
+  var lmsId = a.lmsId || a.id || '';
+  if(lmsId){ try{ ev.setTag('lmsId', String(lmsId)); }catch(e){} }
+  return {ok:true, updated:1};
+}
+
+/* Borra el evento del Calendar cuando se elimina la cita en la app. */
+function borrarCita(a){
+  var ev = buscarEventoCita(a, a.fecha, a.hora);
+  if(!ev) return {ok:true, deleted:0};
+  try{ ev.deleteEvent(); }catch(e){ return {ok:false, error:String(e)}; }
+  return {ok:true, deleted:1};
 }
 
 /* Reconstruye por completo las hojas de los meses desde los datos del programa:
