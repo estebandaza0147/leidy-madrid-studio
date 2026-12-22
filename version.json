@@ -1,5 +1,5 @@
 {
-  "version": "1.64.0",
+  "version": "1.65.0",
   "date": "2026-12-22",
-  "notes": "Editar registro de servicio: ahora se puede editar el 'Pago de hoy' (monto + método, efectivo/transferencia) que antes no aparecía; el 'valor a cobrar' se calcula bien (valor − abono − pago de hoy) y ya NO se descuadra al guardar. Además se agregó el botón 🚫 NO VINO para marcar o desmarcar un registro como 'no vino' desde la edición (corrige registros mal marcados)."
+  "notes": "Registros de servicios: la columna 'A cobrar' (lo que faltaba) se reemplazó por 'Pagó', que muestra cuánto pagó la clienta para completar el pago (pago de hoy) y con qué método. Ahora el registro queda como constancia: cuánto abonó y cuánto pagó, sin mostrar deuda pendiente. En reservas y gastos aparece un guion."
 }

@@ -491,7 +491,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.64.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.65.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -2409,7 +2409,7 @@ function renderRegistros(m){
         <td>${esc(r.quienRealiza)}</td>
         <td class="num">${COP(r.valor)}</td>
         <td>${abonoCell}</td>
-        <td class="num"><strong>${COP(r.aCobrar!=null?r.aCobrar:Math.max(0,(+r.valor||0)-ab))}</strong><div style="margin-top:4px">${metodoTag(r.tipo)}</div></td>
+        <td>${(()=>{ const aCob=(r.aCobrar!=null?+r.aCobrar:Math.max(0,(+r.valor||0)-ab)); const pagoHoy=Math.max(0,(+r.valor||0)-ab-aCob); return pagoHoy>0 ? `<strong>${COP(pagoHoy)}</strong><br>${metodoTag(r.tipo)}` : '<span style="color:var(--muted)">—</span>'; })()}</td>
         <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-edit="${r.id}">✏️</button> <button class="btn btn-danger btn-sm" data-delr="${r.id}">✕</button></td>
       </tr>`;}).join("");
     const resHtml=resRows.map(a=>{
@@ -2424,7 +2424,7 @@ function renderRegistros(m){
         <td>${esc(a.trabajadora)||'—'}</td>
         <td class="num"><span style="color:var(--muted)">${COP(a.valor)}</span></td>
         <td><strong>${COP(ab)}</strong><br>${metodoTag(a.abonoTipo)}<br><span style="font-size:11px;color:var(--muted)">reserva</span></td>
-        <td class="num"><span style="color:var(--muted)">${COP(Math.max(0,(+a.valor||0)-ab))}</span></td>
+        <td><span style="color:var(--muted)">—</span></td>
         <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-editres="${a.id}">✏️</button></td>
       </tr>`;}).join("");
     const gasHtml=gasRows.map(g=>`<tr class="gasto-row">
@@ -2441,7 +2441,7 @@ function renderRegistros(m){
       </tr>`).join("");
     const gasFoot = gasRows.length ? `<tr class="gasto-row"><td colspan="6" style="text-align:right;font-weight:700;color:#c15b5b">Total gastos del día →</td><td class="num"><strong style="color:#c15b5b">− ${COP(gasTotal)}</strong></td><td></td><td></td><td></td></tr>` : '';
     host.innerHTML=`<div class="table-wrap"><table>
-      <thead><tr><th>Tipo</th><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th><th>Abono</th><th class="num">A cobrar</th><th></th></tr></thead>
+      <thead><tr><th>Tipo</th><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Servicio</th><th>Realiza</th><th class="num">Valor</th><th>Abono</th><th>Pagó</th><th></th></tr></thead>
       <tbody>${resHtml}${gasHtml}${gasFoot}${svcHtml}</tbody></table></div>`;
     host.querySelectorAll('[data-delg2]').forEach(b=>b.onclick=()=>{ const g=DB.gastos.find(x=>x.id===b.dataset.delg2); confirmDelete(`¿Eliminar el gasto <strong>${esc(g?g.nombre:'')}</strong> (${COP(g?g.valor:0)})?`,()=>{ DB.gastos=DB.gastos.filter(x=>x.id!==b.dataset.delg2); save(); logAct('eliminar','Eliminó gasto',g?`${g.nombre} · ${COP(g.valor)}`:'',{kind:'gasto',eliminado:gastoSnap(g)}); toast("Gasto eliminado"); renderRegistros(m); }); });
     host.querySelectorAll('[data-editres]').forEach(b=>b.onclick=()=>openEditAppointment(b.dataset.editres));
