@@ -1,5 +1,5 @@
 {
-  "version": "1.59.0",
+  "version": "1.60.0",
   "date": "2026-12-21",
-  "notes": "Nuevo '🚫 NO VINO': cuando una clienta no asiste y pierde el abono, ahora puedes registrarlo con un clic. El abono perdido se cuenta como producido de la trabajadora y su comisión sale de su participación % sobre ese abono. Está en dos lados: (1) botón '🚫 No vino' al editar la cita (toma automáticamente el abono y la trabajadora), y (2) interruptor 'La clienta NO VINO (pierde el abono)' en el registro de servicio. Los movimientos NO VINO salen marcados con un distintivo rojo en las tablas y quedan en Supervisar."
+  "notes": "Registrar servicio más claro: ahora se separa el PRECIO del servicio (lo que vale, y con lo que se calcula la comisión) de los PAGOS (abono recibido antes + lo que paga hoy por cada método). 'Valor a cobrar a la clienta' ahora llega a $0 cuando ya pagó todo (precios − abono − pago de hoy). El precio sale automático del servicio elegido. Puedes dividir el pago de hoy en varios métodos (efectivo + transferencia). Se agregó 'Total servicios' como referencia."
 }

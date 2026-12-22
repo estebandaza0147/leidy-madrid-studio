@@ -164,10 +164,10 @@ main{flex:1;padding:clamp(18px,3vw,34px) clamp(16px,4vw,40px) 120px;max-width:12
 .pay-line+.pay-line{border-left:4px solid var(--rose-deep)}
 .svc-row .r_del{background:#fbeaea;color:var(--danger);border-radius:9px;width:36px;height:42px;font-size:14px;align-self:end;flex-shrink:0}
 .svc-row .r_del:hover{background:#f6d7d7}
-.pay-line .r_paydel{background:#fbeaea;color:var(--danger);border-radius:9px;width:34px;height:42px;font-size:13px;align-self:end;flex-shrink:0}
-.svc-row .r_split{background:#efe4fb;color:#7a4fb0;border-radius:9px;width:40px;height:42px;font-size:20px;font-weight:700;align-self:end;flex-shrink:0;line-height:1}
-.svc-row .r_split:hover{background:#e3d2f7}
-@media(max-width:760px){ .svc-head{grid-template-columns:1fr 1fr} .pay-line{grid-template-columns:1fr 1fr} .svc-row .r_del,.svc-row .r_split,.pay-line .r_paydel{grid-column:1/-1;width:100%} }
+.pay-line .r_paydel,.pay-line .pt_del{background:#fbeaea;color:var(--danger);border-radius:9px;width:34px;height:42px;font-size:13px;align-self:end;flex-shrink:0}
+.svc-row .r_split,.pay-line .pt_split{background:#efe4fb;color:#7a4fb0;border-radius:9px;width:40px;height:42px;font-size:20px;font-weight:700;align-self:end;flex-shrink:0;line-height:1}
+.svc-row .r_split:hover,.pay-line .pt_split:hover{background:#e3d2f7}
+@media(max-width:760px){ .svc-head{grid-template-columns:1fr 1fr} .pay-line{grid-template-columns:1fr 1fr} .svc-row .r_del,.svc-row .r_split,.pay-line .r_paydel,.pay-line .pt_split,.pay-line .pt_del{grid-column:1/-1;width:100%} }
 .field{display:flex;flex-direction:column;gap:6px}
 .field.col-2{grid-column:span 2}
 label.lab{font-size:12.5px;font-weight:500;color:var(--charcoal);letter-spacing:.3px}
@@ -489,7 +489,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.59.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.60.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1387,12 +1387,13 @@ function workerOptions(sel){
   return `<option value="">— ¿Quién realiza? —</option>`+
     DB.workers.map(w=>`<option value="${esc(w.name)}" ${w.name===sel?'selected':''}>${esc(w.name)}</option>`).join("");
 }
-function payLineHTML(){
+/* Una línea de PAGO DE HOY: método + cuánto pagó hoy por ese método (se puede dividir). */
+function payTodayLineHTML(){
   return `<div class="pay-line">
-    <button class="r_split" title="Agregar otro tipo de pago para este mismo servicio" type="button">＋</button>
-    <div class="field"><label class="lab">Tipo de pago</label><select class="r_tipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
-    <div class="field"><label class="lab">Valor</label><input class="r_valor money-big" type="number" placeholder="0"></div>
-    <button class="r_paydel" title="Quitar este pago" type="button">✕</button>
+    <button class="pt_split" title="Agregar otro método de pago de hoy" type="button">＋</button>
+    <div class="field"><label class="lab">Método</label><select class="pt_tipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
+    <div class="field"><label class="lab">Pagó hoy</label><input class="pt_monto money-big" type="number" placeholder="0"></div>
+    <button class="pt_del" title="Quitar este pago" type="button">✕</button>
   </div>`;
 }
 function svcRowHTML(){
@@ -1402,7 +1403,7 @@ function svcRowHTML(){
       <div class="field"><label class="lab">Quién realiza</label><select class="r_worker">${workerOptions()}</select></div>
       <button class="r_del" title="Quitar este servicio" type="button">✕</button>
     </div>
-    <div class="r_pays">${payLineHTML()}</div>
+    <div class="field" style="margin-top:8px;max-width:260px"><label class="lab">💲 Precio del servicio</label><input class="r_precio money-big" type="number" placeholder="0"></div>
   </div>`;
 }
 function openRegisterService(){
@@ -1437,10 +1438,16 @@ function mountServiceForm(host, onSaved){
     <div class="field"><label class="lab">🕐 Hora inicio (opcional)</label><input type="time" id="f_hora"></div>
     <div class="field"><label class="lab">🕐 Hora final (opcional)</label><input type="time" id="f_horaFin"></div>
   </div>
-  <div class="form-grid" style="margin-top:14px">
-    <div class="field"><label class="lab">Abono recibido</label><input id="f_abono" type="number" value="0" placeholder="0"></div>
+  <div class="hr" style="margin:16px 0"></div>
+  <label class="lab">💵 Pagos</label>
+  <div class="form-grid" style="margin-top:8px">
+    <div class="field"><label class="lab">Abono recibido (antes)</label><input id="f_abono" type="number" value="0" placeholder="0"></div>
     <div class="field" id="f_abonoTipoWrap" style="display:none"><label class="lab">¿Abono en…?</label><select id="f_abonoTipo">${DB.paymentTypes.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
-    <div class="field"><label class="lab">Valor a cobrar a la clienta</label><input id="f_cobrar" class="readonly money-big" readonly value="$ 0"></div>
+  </div>
+  <div style="margin-top:10px"><label class="lab">Pago de hoy (lo que paga ahora)</label><div id="f_payToday" style="margin-top:6px"></div></div>
+  <div class="form-grid" style="margin-top:12px">
+    <div class="field"><label class="lab">Total servicios</label><input id="f_total" class="readonly" readonly value="$ 0"></div>
+    <div class="field"><label class="lab">Valor a cobrar a la clienta (pendiente)</label><input id="f_cobrar" class="readonly money-big" readonly value="$ 0"></div>
   </div>
   <div class="chips" style="margin-top:12px">
     <button type="button" class="chip" id="f_novino">🚫 La clienta NO VINO (pierde el abono)</button>
@@ -1457,10 +1464,22 @@ function mountServiceForm(host, onSaved){
   const abTipo=host.querySelector('#f_abonoTipo'), abTipoWrap=host.querySelector('#f_abonoTipoWrap');
   const fHora=host.querySelector('#f_hora'), fHoraFin=host.querySelector('#f_horaFin');
   const fNoVino=host.querySelector('#f_novino'), fNoVinoHint=host.querySelector('#f_novinoHint');
-  let loadedCitaId=null, noVinoOn=false;
+  const payTodayHost=host.querySelector('#f_payToday'), fTotal=host.querySelector('#f_total');
+  let loadedCitaId=null, noVinoOn=false, todayTouched=false;
   function toggleAbonoTipo(){ abTipoWrap.style.display=(+abono.value>0)?'':'none'; }
-  function recalc(){ if(noVinoOn){ cobrar.value='🚫 No vino'; toggleAbonoTipo(); return; }
-    let sum=0; rowsHost.querySelectorAll('.r_valor').forEach(i=>sum+=+i.value||0); cobrar.value=COP(Math.max(0,sum-(+abono.value||0))); toggleAbonoTipo(); }
+  function sumPrecios(){ let s=0; rowsHost.querySelectorAll('.r_precio').forEach(i=>s+=+i.value||0); return s; }
+  function sumHoy(){ let s=0; payTodayHost.querySelectorAll('.pt_monto').forEach(i=>s+=+i.value||0); return s; }
+  function recalc(){
+    if(noVinoOn){ cobrar.value='🚫 No vino'; toggleAbonoTipo(); return; }
+    const tot=sumPrecios(), ab=+abono.value||0;
+    // Autocompleta el pago de hoy con lo pendiente, mientras el usuario no lo haya tocado
+    const montos=payTodayHost.querySelectorAll('.pt_monto');
+    if(!todayTouched && montos.length===1){ const pend=Math.max(0,tot-ab); montos[0].value=pend>0?pend:''; }
+    const hoy=sumHoy();
+    fTotal.value=COP(tot);
+    cobrar.value=COP(Math.max(0, tot-ab-hoy));
+    toggleAbonoTipo();
+  }
   function setNoVino(v){ noVinoOn=v; fNoVino.classList.toggle('on',v); fNoVino.classList.toggle('abono-no',v); fNoVinoHint.style.display=v?'':'none'; recalc(); }
   function loadCitaIntoForm(name){
     const c=findCitaForClient(name); if(!c) return;
@@ -1468,55 +1487,47 @@ function mountServiceForm(host, onSaved){
     if(first){
       if(c.servicio) first.querySelector('.r_svc').value=c.servicio;
       if(c.trabajadora) first.querySelector('.r_worker').value=c.trabajadora;
-      first.querySelector('.r_valor').value=c.valor||priceOf(c.servicio)||0;
+      first.querySelector('.r_precio').value=c.valor||priceOf(c.servicio)||0;
     }
     if(c.abono && c.abonoValor){ abono.value=c.abonoValor; abTipo.value=c.abonoTipo||DB.paymentTypes[0]; }
     if(c.hora) fHora.value=c.hora;
     if(c.horaFin) fHoraFin.value=c.horaFin;
     loadedCitaId=c.id;
+    todayTouched=false;
     recalc();
     toast("Cargada la reserva de "+name.split(' ')[0]+(c.abono?(" · abono "+COP(c.abonoValor)):""),"ok");
   }
-  function updatePayDels(row){
-    const lines=row.querySelectorAll('.pay-line');
-    lines.forEach(pl=>{ const d=pl.querySelector('.r_paydel'); if(d) d.style.display = lines.length>1 ? '' : 'none'; });
+  function updatePtDels(){ const lines=payTodayHost.querySelectorAll('.pay-line'); lines.forEach(pl=>{ const d=pl.querySelector('.pt_del'); if(d) d.style.display=lines.length>1?'':'none'; }); }
+  function wirePayToday(line){
+    line.querySelector('.pt_monto').oninput=()=>{ todayTouched=true; recalc(); };
+    const sp=line.querySelector('.pt_split'); if(sp) sp.onclick=()=>addPayToday();
+    const d=line.querySelector('.pt_del'); if(d) d.onclick=()=>{ if(payTodayHost.querySelectorAll('.pay-line').length<=1) return; todayTouched=true; line.remove(); updatePtDels(); recalc(); };
   }
-  function wirePayLine(line, row){
-    line.querySelector('.r_valor').oninput=recalc;
-    const sp=line.querySelector('.r_split'); if(sp) sp.onclick=()=>addPayLine(row);
-    const d=line.querySelector('.r_paydel'); if(d) d.onclick=()=>{ if(row.querySelectorAll('.pay-line').length<=1) return; line.remove(); updatePayDels(row); recalc(); };
+  /* Agrega otro MÉTODO de pago de hoy (efectivo + transferencia, etc.). */
+  function addPayToday(){
+    payTodayHost.insertAdjacentHTML('beforeend', payTodayLineHTML());
+    const nl=payTodayHost.lastElementChild;
+    const firstTipo=payTodayHost.querySelector('.pt_tipo') && payTodayHost.querySelector('.pt_tipo').value;
+    const other=(DB.paymentTypes||[]).find(t=>t!==firstTipo); if(other) nl.querySelector('.pt_tipo').value=other;
+    todayTouched=true;
+    wirePayToday(nl); updatePtDels(); recalc();
+    try{ nl.querySelector('.pt_monto').focus(); }catch(e){}
   }
   function wireRow(row){
     const svc=row.querySelector('.r_svc');
-    svc.onchange=()=>{ if(svc.value && row.querySelectorAll('.pay-line').length===1){ row.querySelector('.r_valor').value=priceOf(svc.value); } recalc(); };
+    svc.onchange=()=>{ if(svc.value) row.querySelector('.r_precio').value=priceOf(svc.value); recalc(); };
+    row.querySelector('.r_precio').oninput=recalc;
     row.querySelector('.r_del').onclick=()=>{ if(rowsHost.querySelectorAll('.svc-row').length<=1){ toast("Debe quedar al menos un servicio","err"); return; } row.remove(); recalc(); };
-    row.querySelectorAll('.pay-line').forEach(pl=>wirePayLine(pl,row));
-    updatePayDels(row);
-  }
-  /* Agrega otra línea de PAGO al MISMO servicio (otro método + su parte del valor). */
-  function addPayLine(row){
-    const pays=row.querySelector('.r_pays');
-    const lines=pays.querySelectorAll('.pay-line');
-    pays.insertAdjacentHTML('beforeend', payLineHTML());
-    const nl=pays.lastElementChild;
-    const firstTipo=lines[0]&&lines[0].querySelector('.r_tipo').value;
-    const other=(DB.paymentTypes||[]).find(t=>t!==firstTipo); if(other) nl.querySelector('.r_tipo').value=other;
-    // Si venimos de una sola línea, reparte el valor por igual
-    if(lines.length===1){
-      const v0=lines[0].querySelector('.r_valor'); let total=+v0.value||0;
-      if(!total){ total=priceOf(row.querySelector('.r_svc').value)||0; }
-      const half=Math.round(total/2); v0.value=total-half; nl.querySelector('.r_valor').value=half;
-    }
-    wirePayLine(nl,row); updatePayDels(row); recalc();
-    try{ nl.querySelector('.r_valor').focus(); nl.querySelector('.r_valor').select(); }catch(e){}
   }
   function addRow(){ rowsHost.insertAdjacentHTML('beforeend', svcRowHTML()); wireRow(rowsHost.lastElementChild); }
   addRow(); // primera fila
+  payTodayHost.insertAdjacentHTML('beforeend', payTodayLineHTML()); wirePayToday(payTodayHost.lastElementChild); updatePtDels();
   host.querySelector('#svcAddRow').onclick=()=>addRow();
-  abono.oninput=recalc;
+  abono.oninput=()=>recalc();
   fNoVino.onclick=()=>setNoVino(!noVinoOn);
   // Al poner la hora de inicio, calcula la hora final con la duración del 1er servicio (si está vacía)
   fHora.onchange=()=>{ if(fHora.value && !fHoraFin.value){ const first=rowsHost.querySelector('.r_svc'); const dur=first&&first.value?durationOf(first.value):60; fHoraFin.value=addMinutes(fHora.value,dur); } };
+  recalc();
   const onPickClient=(name)=>loadCitaIntoForm(name);
   mountClientSearch(host.querySelector('#f_cliente'), host.querySelector('#f_cliente_ac'), host.querySelector('#f_cliente'), host.querySelector('#f_cel'), onPickClient);
   mountClientSearch(host.querySelector('#f_cel'), host.querySelector('#f_cel_ac'), host.querySelector('#f_cliente'), host.querySelector('#f_cel'), onPickClient);
@@ -1549,32 +1560,42 @@ function mountServiceForm(host, onSaved){
       if(onSaved) onSaved(); else { renderTodayTable(); refreshKpis(); }
       return;
     }
-    const rows=[...rowsHost.querySelectorAll('.svc-row')];
-    const servicios=[];
-    rows.forEach(r=>{
-      const servicio=r.querySelector('.r_svc').value; if(!servicio) return;
-      const worker=r.querySelector('.r_worker').value;
-      r.querySelectorAll('.pay-line').forEach(pl=>{
-        servicios.push({servicio, tipo:pl.querySelector('.r_tipo').value, worker, valor:+pl.querySelector('.r_valor').value||0});
-      });
-    });
-    if(!servicios.length){ toast("Elige al menos un servicio","err"); return; }
-    if(servicios.some(x=>!x.worker)){ toast("Indica quién realiza cada servicio","err"); return; }
+    // Precio por servicio (= valor para la comisión), uno por fila
+    const servRows=[...rowsHost.querySelectorAll('.svc-row')].map(r=>({
+      servicio:r.querySelector('.r_svc').value,
+      worker:r.querySelector('.r_worker').value,
+      precio:+r.querySelector('.r_precio').value||0
+    })).filter(x=>x.servicio);
+    if(!servRows.length){ toast("Elige al menos un servicio","err"); return; }
+    if(servRows.some(x=>!x.worker)){ toast("Indica quién realiza cada servicio","err"); return; }
+    if(servRows.some(x=>x.precio<=0)){ toast("Pon el precio de cada servicio","err"); return; }
     const date=host.querySelector('#f_date').value||todayISO();
     const celular=host.querySelector('#f_cel').value.trim();
     const nota=host.querySelector('#f_nota').value.trim();
     const hora=fHora.value||'', horaFin=fHoraFin.value||'';
-    let abonoRest=+abono.value||0;  // el abono total se reparte entre los servicios
-    const abonoTipoVal=(+abono.value>0)?abTipo.value:'';
-    // fecha del abono: la guardada en la reserva; si no, la fecha de reserva; si es del día, hoy.
+    const abonoTotal=+abono.value||0;              // prepagado (antes)
+    const abonoTipoVal=abonoTotal>0?abTipo.value:'';
     const lc = loadedCitaId ? DB.appointments.find(a=>a.id===loadedCitaId) : null;
     const abonoFecha0 = lc ? (lc.abonoFecha || (lc.ts?localISO(new Date(lc.ts)):date)) : date;
+    // pagos de hoy, por método
+    const todayPool=[...payTodayHost.querySelectorAll('.pay-line')].map(pl=>({metodo:pl.querySelector('.pt_tipo').value, monto:+pl.querySelector('.pt_monto').value||0})).filter(p=>p.monto>0);
+    // Reparte abono (primero) y pagos de hoy entre los servicios, en orden.
+    let abonoRest=abonoTotal;
     const nuevos=[];
-    servicios.forEach((x,idx)=>{
-      const ap=Math.min(abonoRest, x.valor); abonoRest-=ap;
-      const rec={ id:uid(), date, hora, horaFin, cedula:'', cliente, celular, servicio:x.servicio, tipo:x.tipo,
-        valor:x.valor, abono:ap, abonoTipo:ap>0?abonoTipoVal:'', abonoFecha:ap>0?abonoFecha0:'', aCobrar:Math.max(0,x.valor-ap), quienRealiza:x.worker, nota,
-        createdBy:CURRENT.name, ts:Date.now()+idx, synced:false };
+    servRows.forEach((x,idx)=>{
+      let restante=x.precio;
+      const abShare=Math.min(abonoRest, restante); abonoRest-=abShare; restante-=abShare;
+      const methodAmt={};
+      while(restante>0.0001 && todayPool.length){
+        const seg=todayPool[0]; const take=Math.min(seg.monto, restante);
+        methodAmt[seg.metodo]=(methodAmt[seg.metodo]||0)+take;
+        seg.monto-=take; restante-=take; if(seg.monto<=0.0001) todayPool.shift();
+      }
+      let domMethod='', domAmt=-1; for(const m in methodAmt){ if(methodAmt[m]>domAmt){ domAmt=methodAmt[m]; domMethod=m; } }
+      const tipo = domMethod || (abShare>0?abonoTipoVal:'') || DB.paymentTypes[0] || '';
+      const rec={ id:uid(), date, hora, horaFin, cedula:'', cliente, celular, servicio:x.servicio, tipo,
+        valor:x.precio, abono:abShare, abonoTipo:abShare>0?abonoTipoVal:'', abonoFecha:abShare>0?abonoFecha0:'', aCobrar:Math.max(0,Math.round(restante)),
+        quienRealiza:x.worker, nota, createdBy:CURRENT.name, ts:Date.now()+idx, synced:false };
       DB.serviceLog.push(rec); nuevos.push(rec);
     });
     // marca la reserva como atendida (para no contar el abono dos veces)
@@ -1589,9 +1610,9 @@ function mountServiceForm(host, onSaved){
     upsertClient(cliente, celular);
     save();
     const totalAbono=nuevos.reduce((a,r)=>a+(+r.abono||0),0);
-    logAct('crear', servicios.length>1?`Registró ${servicios.length} servicios`:'Registró servicio', `${cliente} · ${servicios.map(x=>x.servicio).join(', ')} · ${COP(servicios.reduce((a,x)=>a+(x.valor||0),0))}${totalAbono>0?(' · abonó '+COP(totalAbono)):''}`, {kind:'svc', creados:nuevos.map(svcSnap)});
+    logAct('crear', servRows.length>1?`Registró ${servRows.length} servicios`:'Registró servicio', `${cliente} · ${servRows.map(x=>x.servicio).join(', ')} · ${COP(servRows.reduce((a,x)=>a+(x.precio||0),0))}${totalAbono>0?(' · abonó '+COP(totalAbono)):''}`, {kind:'svc', creados:nuevos.map(svcSnap)});
     nuevos.forEach(r=>pushService(r));
-    toast(servicios.length>1?`${servicios.length} servicios guardados ✓`:"Servicio guardado ✓","ok");
+    toast(servRows.length>1?`${servRows.length} servicios guardados ✓`:"Servicio guardado ✓","ok");
     if(onSaved) onSaved(); else { renderTodayTable(); refreshKpis(); }
   };
 }
