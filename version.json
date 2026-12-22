@@ -1,5 +1,5 @@
 {
-  "version": "1.65.0",
+  "version": "1.66.0",
   "date": "2026-12-22",
-  "notes": "Registros de servicios: la columna 'A cobrar' (lo que faltaba) se reemplazó por 'Pagó', que muestra cuánto pagó la clienta para completar el pago (pago de hoy) y con qué método. Ahora el registro queda como constancia: cuánto abonó y cuánto pagó, sin mostrar deuda pendiente. En reservas y gastos aparece un guion."
+  "notes": "Arreglo columna 'Pagó' en Registros: volvió a mostrar el valor que pagó cada clienta (valor − abono) con su método. Antes desaparecía en los registros importados porque el cálculo restaba un campo que en esos registros ya guardaba el pago. Se verificó que ningún registro tiene pago parcial, así que el valor mostrado es correcto. El modal de editar usa el mismo criterio para 'Pago de hoy'."
 }

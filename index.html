@@ -491,7 +491,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.65.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.66.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -2409,7 +2409,7 @@ function renderRegistros(m){
         <td>${esc(r.quienRealiza)}</td>
         <td class="num">${COP(r.valor)}</td>
         <td>${abonoCell}</td>
-        <td>${(()=>{ const aCob=(r.aCobrar!=null?+r.aCobrar:Math.max(0,(+r.valor||0)-ab)); const pagoHoy=Math.max(0,(+r.valor||0)-ab-aCob); return pagoHoy>0 ? `<strong>${COP(pagoHoy)}</strong><br>${metodoTag(r.tipo)}` : '<span style="color:var(--muted)">—</span>'; })()}</td>
+        <td>${(()=>{ const pago=Math.max(0,(+r.valor||0)-ab); return pago>0 ? `<strong>${COP(pago)}</strong><br>${metodoTag(r.tipo)}` : '<span style="color:var(--muted)">—</span>'; })()}</td>
         <td class="num" style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-edit="${r.id}">✏️</button> <button class="btn btn-danger btn-sm" data-delr="${r.id}">✕</button></td>
       </tr>`;}).join("");
     const resHtml=resRows.map(a=>{
@@ -2455,8 +2455,7 @@ function renderRegistros(m){
 }
 function openEditRecord(id){
   const r=DB.serviceLog.find(x=>x.id===id); if(!r) return;
-  const aCobrar0 = (r.aCobrar!=null ? +r.aCobrar : Math.max(0,(+r.valor||0)-(+r.abono||0)));
-  const pagoHoy0 = Math.max(0, (+r.valor||0) - (+r.abono||0) - aCobrar0);
+  const pagoHoy0 = Math.max(0, (+r.valor||0) - (+r.abono||0));
   const body=`
     <div class="form-grid">
       <div class="field"><label class="lab">Fecha</label><input type="date" id="e_date" value="${r.date||''}"></div>
