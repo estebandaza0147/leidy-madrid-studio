@@ -1,5 +1,5 @@
 {
-  "version": "1.63.0",
+  "version": "1.64.0",
   "date": "2026-12-22",
-  "notes": "Retoques pendientes (pantalla de inicio): cada tarjeta ahora tiene una X en la esquina superior derecha para quitar/ocultar ese aviso. Pide confirmación antes de ocultarlo. No borra ningún servicio ni dato — solo oculta el recordatorio; si la clienta se hace el servicio otra vez, el aviso vuelve a aparecer. El contador de arriba se actualiza al quitar un aviso."
+  "notes": "Editar registro de servicio: ahora se puede editar el 'Pago de hoy' (monto + método, efectivo/transferencia) que antes no aparecía; el 'valor a cobrar' se calcula bien (valor − abono − pago de hoy) y ya NO se descuadra al guardar. Además se agregó el botón 🚫 NO VINO para marcar o desmarcar un registro como 'no vino' desde la edición (corrige registros mal marcados)."
 }

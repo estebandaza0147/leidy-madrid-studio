@@ -491,7 +491,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.63.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.64.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -2455,6 +2455,8 @@ function renderRegistros(m){
 }
 function openEditRecord(id){
   const r=DB.serviceLog.find(x=>x.id===id); if(!r) return;
+  const aCobrar0 = (r.aCobrar!=null ? +r.aCobrar : Math.max(0,(+r.valor||0)-(+r.abono||0)));
+  const pagoHoy0 = Math.max(0, (+r.valor||0) - (+r.abono||0) - aCobrar0);
   const body=`
     <div class="form-grid">
       <div class="field"><label class="lab">Fecha</label><input type="date" id="e_date" value="${r.date||''}"></div>
@@ -2464,26 +2466,69 @@ function openEditRecord(id){
       <div class="field"><label class="lab">Cliente</label><input id="e_cliente" value="${esc(r.cliente||'')}"></div>
       <div class="field"><label class="lab">Celular</label><input id="e_cel" value="${esc(r.celular||'')}"></div>
       <div class="field col-2"><label class="lab">Servicio</label><select id="e_svc">${serviceOptions(r.servicio)}</select></div>
-      <div class="field"><label class="lab">Tipo de pago</label><select id="e_tipo">${DB.paymentTypes.map(t=>`<option ${t===r.tipo?'selected':''}>${esc(t)}</option>`).join("")}</select></div>
       <div class="field"><label class="lab">Quién realiza</label><select id="e_worker">${workerOptions(r.quienRealiza)}</select></div>
       <div class="field"><label class="lab">Valor del servicio</label><input type="number" id="e_valor" value="${r.valor||0}"></div>
-      <div class="field"><label class="lab">Abono</label><input type="number" id="e_abono" value="${r.abono||0}"></div>
+    </div>
+    <div class="hr" style="margin:14px 0"></div>
+    <label class="lab">💵 Pagos</label>
+    <div class="form-grid" style="margin-top:8px">
+      <div class="field"><label class="lab">Abono recibido (antes)</label><input type="number" id="e_abono" value="${r.abono||0}"></div>
       <div class="field"><label class="lab">¿Cómo pagó el abono?</label><select id="e_abonoTipo">${DB.paymentTypes.map(t=>`<option ${t===(r.abonoTipo||r.tipo)?'selected':''}>${esc(t)}</option>`).join("")}</select></div>
       <div class="field"><label class="lab">Fecha del abono</label><input type="date" id="e_abonoFecha" value="${r.abonoFecha||r.date||''}"></div>
-      <div class="field col-2"><label class="lab">📝 Notas (opcional)</label><textarea id="e_nota" rows="2" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical">${esc(r.nota||'')}</textarea></div>
-    </div>`;
+      <div class="field" id="e_pagoHoyField"><label class="lab">💵 Pago de hoy (monto)</label><input type="number" id="e_pagoHoy" value="${pagoHoy0}"></div>
+      <div class="field"><label class="lab">Método del pago de hoy</label><select id="e_tipo">${DB.paymentTypes.map(t=>`<option ${t===r.tipo?'selected':''}>${esc(t)}</option>`).join("")}</select></div>
+      <div class="field"><label class="lab">Valor a cobrar (pendiente)</label><input id="e_cobrarView" class="readonly money-big" readonly value="$ 0"></div>
+    </div>
+    <div class="chips" style="margin-top:14px">
+      <button type="button" class="chip" id="e_novino">🚫 La clienta NO VINO (perdió el abono)</button>
+    </div>
+    <div id="e_novinoHint" class="color-preview" style="margin-top:8px;display:none;background:#fff0f0;border-color:#ffc9c9">
+      <span style="font-size:18px">🚫</span> <span>Marcada como <strong>NO VINO</strong>: solo cuenta el <strong>abono perdido</strong>, que se le acredita a la trabajadora (su comisión = su % sobre ese abono). El valor queda igual al abono y no hay pago de hoy ni valor por cobrar.</span>
+    </div>
+    <div class="field" style="margin-top:14px"><label class="lab">📝 Notas (opcional)</label><textarea id="e_nota" rows="2" style="width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream);resize:vertical">${esc(r.nota||'')}</textarea></div>`;
   openModal("Editar registro","✏️",body,[{label:"💾 Guardar cambios",cls:"btn-rose",id:"e_save"},{label:"Cancelar",cls:"btn-ghost",id:"e_x"}],()=>{
-    const svc=q('#e_svc'), valor=q('#e_valor'); svc.onchange=()=>{ if(svc.value) valor.value=priceOf(svc.value); };
+    const svc=q('#e_svc'), valor=q('#e_valor'), abono=q('#e_abono'), pagoHoy=q('#e_pagoHoy'), cobrarView=q('#e_cobrarView');
+    const noVinoChip=q('#e_novino'), noVinoHint=q('#e_novinoHint'), pagoHoyField=q('#e_pagoHoyField');
+    let noVinoOn=!!r.noVino;
+    function recalc(){
+      if(noVinoOn){ cobrarView.value='🚫 No vino'; return; }
+      cobrarView.value=COP(Math.max(0,(+valor.value||0)-(+abono.value||0)-(+pagoHoy.value||0)));
+    }
+    function setNoVino(v){
+      noVinoOn=v;
+      noVinoChip.classList.toggle('on',v);
+      noVinoChip.classList.toggle('abono-no',v);
+      noVinoHint.style.display=v?'':'none';
+      if(pagoHoyField) pagoHoyField.style.display=v?'none':'';
+      valor.disabled=v;
+      recalc();
+    }
+    svc.onchange=()=>{ if(svc.value && !noVinoOn) valor.value=priceOf(svc.value); recalc(); };
+    valor.oninput=recalc; abono.oninput=recalc; pagoHoy.oninput=recalc;
+    noVinoChip.onclick=()=>setNoVino(!noVinoOn);
+    setNoVino(noVinoOn);
     q('#e_x').onclick=closeModal;
     q('#e_save').onclick=()=>{
       const cliente=q('#e_cliente').value.trim(); if(!cliente){ toast("El cliente no puede ir vacío","err"); return; }
+      if(noVinoOn && (+abono.value||0)<=0){ toast("Para NO VINO, escribe el abono que la clienta perdió","err"); return; }
       const _antes=svcSnap(r);
       r.date=q('#e_date').value||r.date; r.hora=q('#e_hora').value||''; r.horaFin=q('#e_horaFin').value||''; r.cedula=q('#e_cedula').value.trim(); r.cliente=cliente;
-      r.celular=q('#e_cel').value.trim(); r.servicio=svc.value||r.servicio; r.tipo=q('#e_tipo').value;
-      r.quienRealiza=q('#e_worker').value; r.valor=+valor.value||0; r.abono=+q('#e_abono').value||0;
+      r.celular=q('#e_cel').value.trim(); r.servicio=svc.value||r.servicio;
+      r.quienRealiza=q('#e_worker').value; r.abono=+abono.value||0;
       r.abonoTipo = r.abono>0 ? q('#e_abonoTipo').value : '';
       r.abonoFecha = r.abono>0 ? (q('#e_abonoFecha').value||r.date) : '';
-      r.nota=q('#e_nota').value.trim(); r.aCobrar=Math.max(0,r.valor-r.abono); r.edited=true;
+      r.nota=q('#e_nota').value.trim();
+      if(noVinoOn){
+        // NO VINO: solo cuenta el abono perdido. valor = abono, nada por cobrar.
+        r.noVino=true; r.valor=r.abono; r.aCobrar=0;
+        r.tipo=r.abonoTipo||q('#e_tipo').value;
+      } else {
+        if(r.noVino) delete r.noVino;
+        r.valor=+valor.value||0;
+        r.aCobrar=Math.max(0, r.valor - r.abono - (+pagoHoy.value||0));
+        r.tipo=q('#e_tipo').value;
+      }
+      r.edited=true;
       save(); logAct('editar','Editó registro',`${r.cliente} · ${r.servicio||'—'} · ${r.date||''}`,{kind:'svc',antes:_antes,despues:svcSnap(r)}); closeModal(); toast("Registro actualizado ✓","ok");
       if(VIEW==='registros') renderRegistros(document.getElementById('main'));
     };
