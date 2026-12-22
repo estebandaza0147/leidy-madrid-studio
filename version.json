@@ -1,5 +1,5 @@
 {
-  "version": "1.60.0",
+  "version": "1.61.0",
   "date": "2026-12-21",
-  "notes": "Registrar servicio más claro: ahora se separa el PRECIO del servicio (lo que vale, y con lo que se calcula la comisión) de los PAGOS (abono recibido antes + lo que paga hoy por cada método). 'Valor a cobrar a la clienta' ahora llega a $0 cuando ya pagó todo (precios − abono − pago de hoy). El precio sale automático del servicio elegido. Puedes dividir el pago de hoy en varios métodos (efectivo + transferencia). Se agregó 'Total servicios' como referencia."
+  "notes": "Reservar Cita: ahora puedes agendar 2 servicios en la misma cita. Con el botón '＋ Agregar otro servicio' aparece un segundo bloque con su propio servicio, trabajadora, hora inicio/fin, valor y su propio abono (por si cada servicio lleva trabajadora distinta, como cejas con una y secado con otra). Al guardar se crean 2 citas separadas con la misma clienta, fecha y teléfono, así el calendario, los cruces de horario, el 'No vino' y la sincronización con Google Calendar siguen funcionando igual. Cada servicio puede tener su propio abono."
 }
