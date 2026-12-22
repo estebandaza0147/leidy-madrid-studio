@@ -1,5 +1,5 @@
 {
-  "version": "1.62.0",
-  "date": "2026-12-21",
-  "notes": "IMPORTANTE (requiere volver a desplegar el Apps Script): ahora al EDITAR una cita (cambiar día, hora, trabajadora o color) el cambio se refleja solo en Google Calendar, y al BORRAR una cita también se borra de Google Calendar. Antes editar una cita no avisaba nada a Google y el evento quedaba en el día viejo. Cada evento queda marcado con el ID de la cita para encontrarlo exacto (sin duplicados), y el servidor ahora sí mueve el evento de día/hora. Pega el nuevo Code.gs en el Apps Script y vuelve a Implementar."
+  "version": "1.63.0",
+  "date": "2026-12-22",
+  "notes": "Retoques pendientes (pantalla de inicio): cada tarjeta ahora tiene una X en la esquina superior derecha para quitar/ocultar ese aviso. Pide confirmación antes de ocultarlo. No borra ningún servicio ni dato — solo oculta el recordatorio; si la clienta se hace el servicio otra vez, el aviso vuelve a aparecer. El contador de arriba se actualiza al quitar un aviso."
 }

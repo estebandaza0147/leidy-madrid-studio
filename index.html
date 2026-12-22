@@ -359,6 +359,8 @@ tbody tr.gasto-row:hover > td{background:#fbe1dd}
 /* ---------- Tarjetas de recordatorios ---------- */
 .rem-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
 .rem-card{border:1px solid var(--line);border-left:5px solid #ccc;border-radius:14px;padding:11px 13px;animation:actIn .3s both}
+.retoque-x{position:absolute;top:7px;right:7px;width:24px;height:24px;border-radius:50%;border:1px solid var(--line);background:#fff;color:#c15b5b;font-size:13px;line-height:1;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 1px 3px rgba(0,0,0,.12);transition:background .15s,transform .15s;z-index:2}
+.retoque-x:hover{background:#fdeaea;transform:scale(1.1)}
 .rem-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .rem-time{font-weight:800;font-size:13.5px;white-space:nowrap}
 .rem-name{font-weight:700;margin-top:4px;font-size:14px}
@@ -489,7 +491,7 @@ document.getElementById('loginLogo').src = LOGO;
 document.getElementById('topLogo').src = LOGO;
 
 const KEY = "LMS_DATA_v1";
-const APP_VERSION = "1.62.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
+const APP_VERSION = "1.63.0";   /* ← súbela en cada release (ver RELEASE-actualizaciones.txt) */
 const localISO = d => { const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); };
 const todayISO = () => localISO(new Date());
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1065,7 +1067,7 @@ function renderInicio(m){
 
     <div class="card pad section-gap">
       <div class="row-between" style="flex-wrap:wrap;gap:6px">
-        <h2 style="font-size:20px">💅 Retoques pendientes <span class="pill-count">${retoques.length}</span></h2>
+        <h2 style="font-size:20px">💅 Retoques pendientes <span class="pill-count" id="retoquePill">${retoques.length}</span></h2>
         <span class="eyebrow">semi · acrílicas · press on · pestañas · 15+ días</span>
       </div>
       <p class="page-sub" style="margin:4px 0 0">Clientas que hace 15 días o más se hicieron estos servicios y aún no tienen cita. Envíales su recordatorio de retoque.</p>
@@ -1235,10 +1237,12 @@ function retoqueClients(){
       latest[key]={ name:r.cliente, tel:(r.celular||((clientByName(r.cliente)||{}).tel)||''), servicio:r.servicio, worker:r.quienRealiza, date:r.date };
     }
   });
+  const dismissed=DB.settings.retoqueDismissed||{};
   const out=[];
   Object.keys(latest).forEach(k=>{
     if(futuros.has(k)) return;                 // ya tiene cita agendada → no molestar
     const x=latest[k], d=daysSince(x.date);
+    if(dismissed[k] && dismissed[k]>=x.date) return;  // aviso ocultado por la usuaria (reaparece si se hace un servicio más nuevo)
     if(d>=15 && d<=90){ x.dias=d; out.push(x); }
   });
   out.sort((a,b)=>b.dias-a.dias);              // más atrasados primero
@@ -1251,7 +1255,8 @@ function renderRetoques(list){
   host.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px">${list.map((x,i)=>{
     const hex=workerHex(x.worker);
     const f=new Date(x.date+'T00:00').toLocaleDateString('es-CO',{day:'numeric',month:'long',year:'numeric'});
-    return `<div class="rem-card" style="border-left-color:${hex};background:${hex}12">
+    return `<div class="rem-card" style="border-left-color:${hex};background:${hex}12;position:relative">
+      <button class="retoque-x" data-rx="${i}" title="Quitar este aviso" aria-label="Quitar este aviso">✕</button>
       <div class="rem-top"><span class="rem-time">💅 Hace ${x.dias} días</span></div>
       <div class="rem-name">${esc(x.name)}</div>
       <div class="rem-sub">${esc(x.servicio)}${x.worker?` · <strong>${esc(x.worker)}</strong>`:''}</div>
@@ -1261,6 +1266,18 @@ function renderRetoques(list){
     </div>`;
   }).join('')}</div>`;
   host.querySelectorAll('[data-ri]').forEach(b=>b.onclick=()=>{ const x=RETOQUE_LIST[+b.dataset.ri]; if(x) sendRetoque(x); });
+  host.querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{
+    const x=RETOQUE_LIST[+b.dataset.rx]; if(!x) return;
+    confirmDelete(`¿Quitar el aviso de retoque de <strong>${esc(x.name)}</strong>?<br><span style="font-weight:400;color:var(--muted)">No se borra ningún servicio ni dato — solo se oculta este recordatorio. Si la clienta se hace el servicio otra vez, volverá a aparecer.</span>`,()=>{
+      const key=(x.name||'').trim().toLowerCase();
+      if(!DB.settings.retoqueDismissed) DB.settings.retoqueDismissed={};
+      DB.settings.retoqueDismissed[key]=x.date; save();
+      logAct('ajustes','Ocultó aviso de retoque',`${x.name}${x.servicio?(' · '+x.servicio):''}`);
+      renderRetoques(retoqueClients());
+      const pill=document.getElementById('retoquePill'); if(pill) pill.textContent=RETOQUE_LIST.length;
+      toast("Aviso de retoque ocultado ✓","ok");
+    });
+  });
 }
 function sendRetoque(x){
   const fecha=new Date(x.date+'T00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
